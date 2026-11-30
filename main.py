@@ -137,6 +137,25 @@ dashboard_frame = ttk.Frame(root)
 ttk.Label(dashboard_frame, text="Smart Security System", font=("Arial", 20, "bold")).pack(pady=(0, 10))
 ttk.Label(dashboard_frame, text="Je bent ingelogd").pack()
 
+# Datum en tijd
+def update_datetime():
+    now = datetime.now()
+
+    datum = now.strftime("%d-%m-%Y")
+    tijd = now.strftime("%H:%M:%S")
+
+    datelabel.config(text=f"{datum}")
+    timelabel.config(text=f"{tijd}")
+
+    root.after(1000, update_datetime)
+datelabel = ttk.Label(dashboard_frame, text="", font=("Arial", 11))
+datelabel.pack()
+
+timelabel = ttk.Label(dashboard_frame, text="", font=("Arial", 11))
+timelabel.pack(pady=3)
+
+update_datetime()
+
 activelabel = ttk.Label(dashboard_frame, text="Systeem inactief", font=("Arial", 14))
 activelabel.pack(pady=10)
 activatebutton = ttk.Button(dashboard_frame, text="Activeer systeem", command=systeem_wijzigen, style="Accent.TButton")
