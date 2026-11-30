@@ -109,27 +109,32 @@ def systeem_wijzigen():
 def open_deur():
     if systeem_actief:
         deurstatus.config(text="Status: open", foreground="red")
+        log_gebeurtenis("Deur geopend")
 
 
 
 def open_achterdeur():
     if systeem_actief:
         achterdeurstatus.config(text="Status: open", foreground="red")
+         log_gebeurtenis("Achterdeur geopend")
 
 
 
 def open_achterraam():
     if systeem_actief:
         achterraamstatus.config(text="Status: open", foreground="red")
+        log_gebeurtenis("Achterraam geopend")
 
 
 def open_garagedeur():
     if systeem_actief:
         garagedeurstatus.config(text="Status: open", foreground="red")
+        log_gebeurtenis("Garagedeur geopend")
 
 def onclick_alarm_activate():
     if systeem_actief:
             alarm.config(text="Alarm: aan")
+        log_gebeurtenis("Alarm geactiveerd")
 
 
 
