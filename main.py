@@ -73,33 +73,36 @@ def systeem_wijzigen():
 
     if systeem_actief:
         systeem_actief = False
-        activelabel.config(text="Systeem inactief")
+        activelabel.config(text="Systeem inactief", foreground="red")
         activatebutton.config(text="Activeer systeem")
+
     else:
         systeem_actief = True
-        activelabel.config(text="Systeem actief")
+        activelabel.config(text="Systeem actief", foreground="green")
         activatebutton.config(text="Deactiveer systeem")
+
 
 
 def open_deur():
     if systeem_actief:
-        deurstatus.config(text="Status: open")
+        deurstatus.config(text="Status: open", foreground="red")
+
 
 
 def open_achterdeur():
     if systeem_actief:
-        achterdeurstatus.config(text="Status: open")
+        achterdeurstatus.config(text="Status: open", foreground="red")
+
 
 
 def open_achterraam():
     if systeem_actief:
-        achterraamstatus.config(text="Status: open")
+        achterraamstatus.config(text="Status: open", foreground="red")
 
 
 def open_garagedeur():
     if systeem_actief:
-        garagedeurstatus.config(text="Status: open")
-
+        garagedeurstatus.config(text="Status: open", foreground="red")
 
 def onclick_alarm_activate():
     if systeem_actief:
@@ -165,7 +168,7 @@ activatebutton.pack(pady=(0, 20))
 deurframe = ttk.Frame(dashboard_frame)
 deurframe.pack(fill="x", pady=5)
 ttk.Label(deurframe, text="Deur", width=15).pack(side="left")
-deurstatus = ttk.Label(deurframe, text="Status: dicht", width=15)
+deurstatus = ttk.Label(deurframe, text="Status: dicht", width=15, foreground="green")
 deurstatus.pack(side="left")
 ttk.Button(deurframe, text="Simuleer opening", command=open_deur).pack(side="right")
 
@@ -173,7 +176,7 @@ ttk.Button(deurframe, text="Simuleer opening", command=open_deur).pack(side="rig
 achterdeurframe = ttk.Frame(dashboard_frame)
 achterdeurframe.pack(fill="x", pady=5)
 ttk.Label(achterdeurframe, text="Achterdeur", width=15).pack(side="left")
-achterdeurstatus = ttk.Label(achterdeurframe, text="Status: dicht", width=15)
+achterdeurstatus = ttk.Label(achterdeurframe, text="Status: dicht", width=15, foreground="green")
 achterdeurstatus.pack(side="left")
 ttk.Button(achterdeurframe, text="Simuleer opening", command=open_achterdeur).pack(side="right")
 
@@ -181,7 +184,7 @@ ttk.Button(achterdeurframe, text="Simuleer opening", command=open_achterdeur).pa
 achterraamframe = ttk.Frame(dashboard_frame)
 achterraamframe.pack(fill="x", pady=5)
 ttk.Label(achterraamframe, text="Achterraam", width=15).pack(side="left")
-achterraamstatus = ttk.Label(achterraamframe, text="Status: dicht", width=15)
+achterraamstatus = ttk.Label(achterraamframe, text="Status: dicht", width=15, foreground="green")
 achterraamstatus.pack(side="left")
 ttk.Button(achterraamframe, text="Simuleer opening", command=open_achterraam).pack(side="right")
 
@@ -189,7 +192,7 @@ ttk.Button(achterraamframe, text="Simuleer opening", command=open_achterraam).pa
 garagedeurframe = ttk.Frame(dashboard_frame)
 garagedeurframe.pack(fill="x", pady=5)
 ttk.Label(garagedeurframe, text="Garagedeur", width=15).pack(side="left")
-garagedeurstatus = ttk.Label(garagedeurframe, text="Status: dicht", width=15)
+garagedeurstatus = ttk.Label(garagedeurframe, text="Status: dicht", width=15, foreground="green")
 garagedeurstatus.pack(side="left")
 ttk.Button(garagedeurframe, text="Simuleer opening",command=open_garagedeur).pack(side="right")
 
