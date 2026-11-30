@@ -11,6 +11,7 @@ root.geometry("640x480")
 map_van_app = os.path.dirname(os.path.abspath(__file__))
 thema_bestand = os.path.join(map_van_app, "azure.tcl")
 data_bestand = os.path.join(map_van_app, "data.json")
+logboek_bestand = os.path.join(map_van_app, "logboek.json")
 root.tk.call("source", thema_bestand)
 root.tk.call("set_theme", "light")
 
@@ -40,6 +41,26 @@ except (OSError, json.JSONDecodeError, KeyError, IndexError, TypeError, ValueErr
     root.destroy()
     raise SystemExit
 
+def log_gebeurtenis(bericht):
+    tijdstip = datetime.now().strftime("%d-%m-%Y %H:%M:%S")
+
+    gebeurtenis = {"tijdstip": tijdstip,"bericht": bericht}
+
+    try:
+        if os.path.exists(logboek_bestand):
+            with open(logboek_bestand, "r", encoding="utf-8") as file:
+                gebeurtenissen = json.load(file)
+        else:
+            gebeurtenissen = []
+
+        gebeurtenissen.append(gebeurtenis)
+
+        with open(logboek_bestand, "w", encoding="utf-8") as file:
+            json.dump(gebeurtenissen, file, indent=4, ensure_ascii=False)
+
+    except (OSError, json.JSONDecodeError):
+        messagebox.showerror("Fout", "Het logboek kon niet worden opgeslagen.")
+
 
 def encrypter(text):
     password_hash = hashlib.pbkdf2_hmac("sha256", text.encode("utf-8"), salt, iterations)
@@ -59,6 +80,7 @@ def inloggen():
     password_valid = verifier(input_pass, pass_hash)
 
     if username_valid and password_valid:
+        log_gebeurtenis("Gebruiker ingelogd")
         login_frame.pack_forget()
         dashboard_frame.pack(fill="both", expand=True, padx=25, pady=25)
     else:
@@ -75,12 +97,13 @@ def systeem_wijzigen():
         systeem_actief = False
         activelabel.config(text="Systeem inactief", foreground="red")
         activatebutton.config(text="Activeer systeem")
+        log_gebeurtenis("Systeem gedeactiveerd")
 
     else:
         systeem_actief = True
         activelabel.config(text="Systeem actief", foreground="green")
         activatebutton.config(text="Deactiveer systeem")
-
+        log_gebeurtenis("Systeem geactiveerd")
 
 
 def open_deur():
