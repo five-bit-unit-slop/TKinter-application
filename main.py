@@ -2,6 +2,7 @@
 import tkinter as tk
 from tkinter import ttk, messagebox
 import json, hashlib, hmac, os
+from datetime import datetime
 
 # Maak het venster en zet het Azure light-thema aan.
 root = tk.Tk()
