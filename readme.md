@@ -1,5 +1,7 @@
 # Smart Security met Azure light theme
 
+> 1 op 5 dat midas dit met AI heeft geschreven
+
 Een vereenvoudigde versie van de Smart Security Tkinter-app met het Azure light-thema. De code gebruikt gewone functies en variabelen, zonder classes. Het oorspronkelijke README-bestand staat in `ORIGINAL-README.md`.
 
 ## Starten

@@ -1,1 +1,30 @@
-
+[
+    {
+        "tijdstip": "08-12-2026 14:38:05",
+        "bericht": "Gebruiker ingelogd"
+    },
+    {
+        "tijdstip": "08-12-2026 14:38:15",
+        "bericht": "Systeem geactiveerd"
+    },
+    {
+        "tijdstip": "08-12-2026 14:38:16",
+        "bericht": "Deur geopend"
+    },
+    {
+        "tijdstip": "08-12-2026 14:38:17",
+        "bericht": "Achterdeur geopend"
+    },
+    {
+        "tijdstip": "08-12-2026 14:38:17",
+        "bericht": "Achterraam geopend"
+    },
+    {
+        "tijdstip": "08-12-2026 14:38:18",
+        "bericht": "Garagedeur geopend"
+    },
+    {
+        "tijdstip": "08-12-2026 14:38:19",
+        "bericht": "Alarm geactiveerd"
+    }
+]
