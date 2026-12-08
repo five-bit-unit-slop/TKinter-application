@@ -42,25 +42,6 @@ except (OSError, json.JSONDecodeError, KeyError, IndexError, TypeError, ValueErr
     root.destroy()
     raise SystemExit
 
-def log_gebeurtenis(bericht):
-    tijdstip = datetime.now().strftime("%d-%m-%Y %H:%M:%S")
-
-    gebeurtenis = {"tijdstip": tijdstip,"bericht": bericht}
-
-    try:
-        if os.path.exists(logboek_bestand):
-            with open(logboek_bestand, "r", encoding="utf-8") as file:
-                gebeurtenissen = json.load(file)
-        else:
-            gebeurtenissen = []
-
-        gebeurtenissen.append(gebeurtenis)
-
-        with open(logboek_bestand, "w", encoding="utf-8") as file:
-            json.dump(gebeurtenissen, file, indent=4, ensure_ascii=False)
-
-    except (OSError, json.JSONDecodeError):
-        messagebox.showerror("Fout", "Het logboek kon niet worden opgeslagen.")
 
 
 def encrypter(text):
@@ -71,6 +52,68 @@ def encrypter(text):
 def verifier(text, stored_hash):
     text_hash = encrypter(text)
     return hmac.compare_digest(stored_hash, text_hash)
+
+
+def log_gebeurtenis(bericht):
+
+    tijdstip = datetime.now().strftime("%d-%m-%Y %H:%M:%S")
+
+    gebeurtenis = {"tijdstip": tijdstip,
+        "bericht": bericht}
+
+    try:
+        if os.path.exists(logboek_bestand):
+            try:
+                with open(logboek_bestand, "r", encoding="utf-8") as file:
+                    gebeurtenissen = json.load(file)
+                if not isinstance(gebeurtenissen, list):
+                    gebeurtenissen = []
+            except json.JSONDecodeError:
+                gebeurtenissen = []
+        else:
+            gebeurtenissen = []
+
+        gebeurtenissen.append(gebeurtenis)
+        with open(logboek_bestand, "w", encoding="utf-8") as file:
+            json.dump(gebeurtenissen, file, indent=4, ensure_ascii=False)
+
+    except (OSError, json.JSONDecodeError, ValueError) as e:
+        messagebox.showerror("Logboekfout",f"Gebeurtenis kon niet worden opgeslagen:\n{e}")
+
+def toon_logboek():
+    logtab = tk.Toplevel(root)
+    logtab.title("Gebeurtenissenlogboek")
+    logtab.geometry("550x400")
+
+    ttk.Label(logtab,text="Gebeurtenissenlogboek",font=("Arial", 18, "bold")).pack(pady=15)
+
+    logtekst = tk.Text(logtab,width=60,height=17,font=("Arial", 10),state="disabled")
+    logtekst.pack(padx=15, pady=10, fill="both", expand=True)
+
+    try:
+        if os.path.exists(logboek_bestand):
+            with open(logboek_bestand, "r", encoding="utf-8") as file:
+                gebeurtenissen = json.load(file)
+            if not isinstance(gebeurtenissen, list):
+                raise ValueError("Ongeldig logboekformaat.")
+        else:
+            gebeurtenissen = []
+
+        logtekst.config(state="normal")
+
+        if gebeurtenissen:
+            for gebeurtenis in reversed(gebeurtenissen):
+                logtekst.insert(tk.END,f'{gebeurtenis["tijdstip"]} - 'f'{gebeurtenis["bericht"]}\n')
+        else:
+            logtekst.insert(tk.END,"Er zijn nog geen gebeurtenissen.")
+
+        logtekst.config(state="disabled")
+
+    except (OSError, json.JSONDecodeError, KeyError, TypeError, ValueError) as e:
+
+        logtab.destroy()
+        messagebox.showerror("Logboekfout",f"Het logboek kon niet worden geladen:\n{e}")
+
 
 
 def inloggen():
@@ -231,49 +274,9 @@ alarm.pack()
 alarmbutton = ttk.Button(dashboard_frame, text="Simuleer activatie",command=onclick_alarm_activate)
 alarmbutton.pack()
 
-def toon_logboek():
-    logtab = tk.Toplevel(root)
-    logtab.title("Gebeurtenissenlogboek")
-    logtab.geometry("550x400")
 
-    ttk.Label(logtab,text="Gebeurtenissenlogboek",font=("Arial", 18, "bold")).pack(pady=15)
-
-    logtekst = tk.Text(
-        logtab,
-        width=60,
-        height=17,
-        font=("Arial", 10),
-        state="disabled"
-    )
-    logtekst.pack(padx=15, pady=10, fill="both", expand=True)
-
-    try:
-        if os.path.exists(logboek_bestand):
-            with open(logboek_bestand, "r", encoding="utf-8") as file:
-                gebeurtenissen = json.load(file)
-        else:
-            gebeurtenissen = []
-
-        logtekst.config(state="normal")
-
-        if gebeurtenissen:
-            for gebeurtenis in reversed(gebeurtenissen):
-                logtekst.insert(
-                    tk.END,
-                    f'{gebeurtenis["tijdstip"]} - '
-                    f'{gebeurtenis["bericht"]}\n'
-                )
-        else:
-            logtekst.insert(tk.END, "Er zijn nog geen gebeurtenissen.")
-
-        logtekst.config(state="disabled")
-
-    except (OSError, json.JSONDecodeError, KeyError, TypeError):
-        messagebox.showerror( "Fout",
-            "Het logboek kon niet worden geladen.")
-
-    logboekbutton = ttk.Button(dashboard_frame,text="Bekijk gebeurtenissenlogboek",command=toon_logboek)
-    logboekbutton.pack(pady=20)
+logboekbutton = ttk.Button(dashboard_frame,text="Bekijk gebeurtenissenlogboek",command=toon_logboek)
+logboekbutton.pack(pady=20)
 
 
 root.mainloop()
