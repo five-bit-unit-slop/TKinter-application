@@ -80,6 +80,32 @@ def log_gebeurtenis(bericht):
     except (OSError, json.JSONDecodeError, ValueError) as e:
         messagebox.showerror("Logboekfout",f"Gebeurtenis kon niet worden opgeslagen:\n{e}")
 
+def verwijder_logboek(logtekst):
+
+    bevestiging = messagebox.askyesno("Geschiedenis verwijderen",
+        "Weet je zeker dat je de volledige logboekgeschiedenis wilt verwijderen?")
+
+    if bevestiging:
+
+        try:
+            # Leeg logboekbestand opslaan
+            with open(logboek_bestand, "w", encoding="utf-8") as file:
+                json.dump([], file)
+
+            # Tekstvenster leegmaken
+            logtekst.config(state="normal")
+            logtekst.delete("1.0", tk.END)
+            logtekst.insert(tk.END, "Er zijn nog geen gebeurtenissen.")
+            logtekst.config(state="disabled")
+
+            messagebox.showinfo(
+                "Logboek",
+                "De volledige logboekgeschiedenis is verwijderd.")
+
+        except OSError as e:
+            messagebox.showerror("Fout",f"Het logboek kon niet worden verwijderd:\n{e}")
+
+
 def toon_logboek():
     logtab = tk.Toplevel(root)
     logtab.title("Gebeurtenissenlogboek")
@@ -89,6 +115,11 @@ def toon_logboek():
 
     logtekst = tk.Text(logtab,width=60,height=17,font=("Arial", 10),state="disabled")
     logtekst.pack(padx=15, pady=10, fill="both", expand=True)
+    verwijderbutton = ttk.Button(logtab,
+        text="Geschiedenis verwijderen",
+        command=lambda: verwijder_logboek(logtekst))
+
+    verwijderbutton.pack(pady=10)
 
     try:
         if os.path.exists(logboek_bestand):
