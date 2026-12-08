@@ -42,17 +42,13 @@ except (OSError, json.JSONDecodeError, KeyError, IndexError, TypeError, ValueErr
     root.destroy()
     raise SystemExit
 
-
-
 def encrypter(text):
     password_hash = hashlib.pbkdf2_hmac("sha256", text.encode("utf-8"), salt, iterations)
     return password_hash
 
-
 def verifier(text, stored_hash):
     text_hash = encrypter(text)
     return hmac.compare_digest(stored_hash, text_hash)
-
 
 def log_gebeurtenis(bericht):
 
@@ -105,7 +101,6 @@ def verwijder_logboek(logtekst):
         except OSError as e:
             messagebox.showerror("Fout",f"Het logboek kon niet worden verwijderd:\n{e}")
 
-
 def toon_logboek():
     logtab = tk.Toplevel(root)
     logtab.title("Gebeurtenissenlogboek")
@@ -145,8 +140,6 @@ def toon_logboek():
         logtab.destroy()
         messagebox.showerror("Logboekfout",f"Het logboek kon niet worden geladen:\n{e}")
 
-
-
 def inloggen():
     input_username = userentry.get()
     input_pass = passentry.get()
@@ -164,7 +157,6 @@ def inloggen():
         passentry.delete(0, tk.END)
         userentry.focus_set()
 
-
 def systeem_wijzigen():
     global systeem_actief
 
@@ -180,26 +172,20 @@ def systeem_wijzigen():
         activatebutton.config(text="Deactiveer systeem")
         log_gebeurtenis("Systeem geactiveerd")
 
-
 def open_deur():
     if systeem_actief:
         deurstatus.config(text="Status: open", foreground="red")
         log_gebeurtenis("Deur geopend")
 
-
-
 def open_achterdeur():
     if systeem_actief:
         achterdeurstatus.config(text="Status: open", foreground="red")
-         log_gebeurtenis("Achterdeur geopend")
-
-
+        log_gebeurtenis("Achterdeur geopend")
 
 def open_achterraam():
     if systeem_actief:
         achterraamstatus.config(text="Status: open", foreground="red")
         log_gebeurtenis("Achterraam geopend")
-
 
 def open_garagedeur():
     if systeem_actief:
@@ -208,10 +194,8 @@ def open_garagedeur():
 
 def onclick_alarm_activate():
     if systeem_actief:
-            alarm.config(text="Alarm: aan")
+        alarm.config(text="Alarm: aan")
         log_gebeurtenis("Alarm geactiveerd")
-
-
 
 # Inlogscherm
 login_frame = ttk.Frame(root, padding=25)
@@ -299,15 +283,12 @@ garagedeurstatus = ttk.Label(garagedeurframe, text="Status: dicht", width=15, fo
 garagedeurstatus.pack(side="left")
 ttk.Button(garagedeurframe, text="Simuleer opening",command=open_garagedeur).pack(side="right")
 
-
 alarm = ttk.Label(dashboard_frame,text="Alarm: uit")
 alarm.pack()
 alarmbutton = ttk.Button(dashboard_frame, text="Simuleer activatie",command=onclick_alarm_activate)
 alarmbutton.pack()
 
-
 logboekbutton = ttk.Button(dashboard_frame,text="Bekijk gebeurtenissenlogboek",command=toon_logboek)
 logboekbutton.pack(pady=20)
-
 
 root.mainloop()
