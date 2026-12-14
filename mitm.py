@@ -1,10 +1,8 @@
 # MITM verbinding, tokens blijven alleen in het geheugen
-import http.client
 import json
 import os
 import re
-import urllib.error
-import urllib.request
+import requests
 
 BASE_URL = os.environ.get("MITM_BASE_URL", "https://mitm-server.5bus.workers.dev").rstrip("/")
 TIMEOUT = 15
@@ -18,45 +16,39 @@ token_expires = ""
 def post(path, body=None, token=""):
     headers = {
         "Accept": "application/json",
-        "User-Agent": "5BUS-TKinter/1.0" # cloudflare vindt plain urllib minder leuk
+        "User-Agent": "5BUS-TKinter/1.0" # cloudflare request to see difrence between me and some random behind his linux pc
     }
-
-    if body is None:
-        data = b"" # hubregistratie heeft geen body
-    else:
-        data = json.dumps(body).encode("utf-8")
-        headers["Content-Type"] = "application/json"
 
     if token:
         headers["Authorization"] = "Bearer " + token
 
-    req = urllib.request.Request(BASE_URL + path, data=data, headers=headers, method="POST")
-
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT) as response:
-            raw = response.read().decode("utf-8", "replace")
-    except urllib.error.HTTPError as e:
-        raw = e.read().decode("utf-8", "replace")
-        try:
-            fout_data = json.loads(raw)
-            bericht = fout_data.get("error") or fout_data.get("auth") or f"MITM fout (HTTP {e.code})."
-        except (json.JSONDecodeError, AttributeError):
-            bericht = f"MITM fout (HTTP {e.code})."
+        if body is None:
+            response = requests.post(BASE_URL + path, headers=headers, timeout=TIMEOUT) # hubregistratie heeft geen body
+        else:
+            response = requests.post(BASE_URL + path, json=body, headers=headers, timeout=TIMEOUT)
+    except requests.RequestException as e:
+        raise OSError(f"MITM-server niet bereikbaar: {e}") from None
 
-        if e.code == 429:
-            retry = e.headers.get("Retry-After", "60")
+    if not response.ok:
+        try:
+            fout_data = response.json()
+            bericht = fout_data.get("error") or fout_data.get("auth") or f"MITM fout (HTTP {response.status_code})."
+        except (requests.exceptions.JSONDecodeError, AttributeError):
+            bericht = f"MITM fout (HTTP {response.status_code})."
+
+        if response.status_code == 429:
+            retry = response.headers.get("Retry-After", "60")
             bericht = f"Te veel verzoeken. Probeer het over {retry} seconden opnieuw."
 
         # echte client/auth fouten apart houden van een stukke server of verbinding
-        if 400 <= e.code < 500 and e.code != 429:
+        if 400 <= response.status_code < 500 and response.status_code != 429:
             raise ValueError(bericht) from None
         raise OSError(bericht) from None
-    except (urllib.error.URLError, http.client.HTTPException, OSError) as e:
-        raise OSError(f"MITM-server niet bereikbaar: {e}") from None
 
     try:
-        result = json.loads(raw)
-    except json.JSONDecodeError:
+        result = response.json()
+    except requests.exceptions.JSONDecodeError:
         raise OSError("MITM gaf geen geldige JSON terug. Raar maar waar.") from None
 
     if not isinstance(result, dict):
@@ -82,6 +74,32 @@ def login(username, password):
 
     user_token = token
     token_expires = result.get("expires_at", "")
+    return result
+
+
+def register(username, password, activation_code):
+    if not isinstance(username, str) or not isinstance(password, str) or not isinstance(activation_code, str):
+        raise ValueError("Vul een gebruikersnaam, wachtwoord en activatiecode in.")
+
+    username = username.strip()
+    activation_code = activation_code.strip().upper()
+
+    if not username or not password or not activation_code:
+        raise ValueError("Vul een gebruikersnaam, wachtwoord en activatiecode in.")
+    if len(username) > 255 or len(password) > 255:
+        raise ValueError("Gebruikersnaam en wachtwoord mogen maximaal 255 tekens zijn.")
+    if len(activation_code) > 255:
+        raise ValueError("De activatiecode is te lang.")
+
+    result = post("/auth/register", {
+        "username": username,
+        "password": password,
+        "activation_code": activation_code
+    })
+
+    if result.get("status") != "ok" or not result.get("user_id"):
+        raise OSError("MITM gaf geen geldige registratie terug.")
+
     return result
 
 

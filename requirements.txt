@@ -1,0 +1,5 @@
+# tkinter zit al bij python, dat kan je niet met pip installeren
+# op linux ontbreekt ie soms: sudo apt install python3-tk
+requests
+Pillow
+nus-client-plus

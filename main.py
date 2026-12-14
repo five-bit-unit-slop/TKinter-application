@@ -1,17 +1,19 @@
 # ballz
 import tkinter as tk
 from tkinter import ttk, messagebox
-import json, hashlib, hmac, os
+import json, os, threading
 from datetime import datetime
+
+import mitm
+import onboardingTK
 
 # Maak het venster en zet het Azure light-thema aan.
 root = tk.Tk()
 root.title("AEGIS Desktop")
-root.geometry("640x480")
+root.geometry("800x600")
 
 map_van_app = os.path.dirname(os.path.abspath(__file__))
 thema_bestand = os.path.join(map_van_app, "azure.tcl")
-data_bestand = os.path.join(map_van_app, "data.json")
 logboek_bestand = os.path.join(map_van_app, "logboek.json")
 ico_bestand = os.path.join(map_van_app, "aegis.ico")
 root.tk.call("source", thema_bestand)
@@ -22,38 +24,8 @@ if os.name == "nt":
     root.iconbitmap(ico_bestand)
 
 systeem_actief = False
-iterations = 600_000
-
-# Autoconfig:
-try:
-    with open(data_bestand, "r", encoding="utf-8") as file:
-        data = json.load(file)
-
-    user_hash = data["Users"][0]["name"]
-    pass_hash = data["Users"][0]["pass"]
-    salt = bytes.fromhex(data["Validation"][0]["salt"])
-
-    if len(salt) != 16:
-        raise ValueError("Salt must be exactly 16 bytes.")
-
-    user_hash = bytes.fromhex(user_hash)
-    pass_hash = bytes.fromhex(pass_hash)
-
-    if len(user_hash) != 32 or len(pass_hash) != 32:
-        raise ValueError("Stored hashes must be exactly 32 bytes.")
-
-except (OSError, json.JSONDecodeError, KeyError, IndexError, TypeError, ValueError) as e:
-    messagebox.showerror("Configuration error", f"Configuration is invalid or corrupted:\n{e}")
-    root.destroy()
-    raise SystemExit
-
-def encrypter(text):
-    password_hash = hashlib.pbkdf2_hmac("sha256", text.encode("utf-8"), salt, iterations)
-    return password_hash
-
-def verifier(text, stored_hash):
-    text_hash = encrypter(text)
-    return hmac.compare_digest(stored_hash, text_hash)
+huidige_gebruiker = ""
+onboarding_venster = None
 
 def log_gebeurtenis(bericht):
 
@@ -146,21 +118,167 @@ def toon_logboek():
         messagebox.showerror("Logboekfout",f"Het logboek kon niet worden geladen:\n{e}")
 
 def inloggen():
-    input_username = userentry.get()
+    global huidige_gebruiker
+
+    input_username = userentry.get().strip()
     input_pass = passentry.get()
 
-    username_valid = verifier(input_username, user_hash)
-    password_valid = verifier(input_pass, pass_hash)
+    if not input_username or not input_pass:
+        foutmelding.config(text="Vul een gebruikersnaam en wachtwoord in.")
+        return
 
-    if username_valid and password_valid:
-        log_gebeurtenis("Gebruiker ingelogd")
-        login_frame.pack_forget()
-        dashboard_frame.pack(fill="both", expand=True, padx=25, pady=25)
-    else:
-        foutmelding.config(text="Gebruikersnaam of wachtwoord is onjuist.")
+    huidige_gebruiker = input_username
+
+    foutmelding.config(text="Bezig met inloggen...")
+    loginbutton.config(state="disabled")
+
+    # Netwerkverkeer in een thread, anders bevriest het venster tijdens de request.
+    def login_uitvoeren():
+        try:
+            mitm.login(input_username, input_pass)
+        except ValueError as e:
+            bericht = str(e)
+            root.after(0, lambda bericht=bericht: login_mislukt(bericht, wis_gebruiker=True))
+        except OSError as e:
+            bericht = str(e)
+            root.after(0, lambda bericht=bericht: login_mislukt(bericht, wis_gebruiker=False))
+        else:
+            root.after(0, login_gelukt)
+
+    threading.Thread(target=login_uitvoeren, daemon=True).start()
+
+def login_gelukt():
+    loginbutton.config(state="normal")
+    foutmelding.config(text="")
+    log_gebeurtenis("Gebruiker ingelogd")
+    login_frame.pack_forget()
+    dashboard_frame.pack(fill="both", expand=True, padx=25, pady=25)
+
+def login_mislukt(bericht, wis_gebruiker):
+    loginbutton.config(state="normal")
+    if bericht == "Credentials invalid.":
+        bericht = "Gebruikersnaam of wachtwoord is onjuist."
+    foutmelding.config(text=bericht)
+    passentry.delete(0, tk.END)
+    if wis_gebruiker:
         userentry.delete(0, tk.END)
-        passentry.delete(0, tk.END)
         userentry.focus_set()
+    else:
+        passentry.focus_set()
+
+def toon_registratie():
+    reg = tk.Toplevel(root)
+    reg.title("AEGIS Registreren")
+    reg.geometry("420x420")
+    reg.resizable(False, False)
+    reg.transient(root)
+
+    if os.name == "nt":
+        reg.iconbitmap(ico_bestand)
+
+    ttk.Label(reg, text="Account aanmaken", font=("Arial", 18, "bold")).pack(pady=(20, 4))
+    ttk.Label(reg, text="Je hebt een activatiecode nodig.").pack(pady=(0, 15))
+
+    form = ttk.Frame(reg)
+    form.pack(fill="x", padx=35)
+
+    ttk.Label(form, text="Gebruikersnaam").pack(anchor="w")
+    reg_gebruiker = ttk.Entry(form, width=36)
+    reg_gebruiker.pack(fill="x", pady=(3, 10))
+
+    ttk.Label(form, text="Wachtwoord").pack(anchor="w")
+    reg_wachtwoord = ttk.Entry(form, width=36, show="*")
+    reg_wachtwoord.pack(fill="x", pady=(3, 10))
+
+    ttk.Label(form, text="Activatiecode").pack(anchor="w")
+    reg_code = ttk.Entry(form, width=36)
+    reg_code.pack(fill="x", pady=(3, 2))
+    ttk.Label(form, text="Formaat: XXXX-XXXX-XXXX", font=("Arial", 9)).pack(anchor="w")
+
+    reg_fout = ttk.Label(reg, text="", wraplength=350)
+    reg_fout.pack(pady=(10, 0))
+
+    reg_knop = ttk.Button(reg, text="Registreren", style="Accent.TButton")
+    reg_knop.pack(fill="x", padx=35, pady=(10, 20))
+
+    def reg_mislukt(bericht):
+        if not reg.winfo_exists():
+            return
+
+        reg_knop.config(state="normal")
+        vertaling = {
+            "Username already exists.": "Deze gebruikersnaam bestaat al.",
+            "Invalid or already used activation code.": "Ongeldige of al gebruikte activatiecode.",
+            "Register is disabled at this moment.": "Registreren is momenteel uitgeschakeld.",
+        }
+        reg_fout.config(text=vertaling.get(bericht, bericht))
+
+    def reg_gelukt():
+        if not reg.winfo_exists():
+            return
+
+        gebruikersnaam = reg_gebruiker.get().strip()
+        reg.destroy()
+        userentry.delete(0, tk.END)
+        userentry.insert(0, gebruikersnaam)
+        passentry.delete(0, tk.END)
+        passentry.focus_set()
+        foutmelding.config(text="Account aangemaakt, log nu in.")
+        messagebox.showinfo("Account aangemaakt", "Je account is aangemaakt. Log in met je nieuwe gegevens.")
+
+    def registreren():
+        gebruikersnaam = reg_gebruiker.get().strip()
+        wachtwoord = reg_wachtwoord.get()
+        code = reg_code.get().strip()
+
+        if not gebruikersnaam or not wachtwoord or not code:
+            reg_fout.config(text="Vul alle velden in.")
+            return
+
+        reg_knop.config(state="disabled")
+        reg_fout.config(text="Bezig met registreren...")
+
+        def register_uitvoeren():
+            try:
+                mitm.register(gebruikersnaam, wachtwoord, code)
+            except (OSError, ValueError) as e:
+                bericht = str(e)
+                root.after(0, lambda bericht=bericht: reg_mislukt(bericht))
+            else:
+                root.after(0, reg_gelukt)
+
+        threading.Thread(target=register_uitvoeren, daemon=True).start()
+
+    reg_knop.config(command=registreren)
+    reg_gebruiker.focus_set()
+
+def toon_onboarding():
+    global onboarding_venster
+
+    if onboarding_venster is not None and onboarding_venster.winfo_exists():
+        onboarding_venster.lift()
+        onboarding_venster.focus_set()
+        return
+
+    # zelfde proces, dus mitm.user_token van de dashboard-login blijft geldig
+    onboarding_venster = onboardingTK.open_onboarding(root, huidige_gebruiker)
+
+def sluit_desktop():
+    venster = onboarding_venster
+
+    if venster is not None and venster.winfo_exists():
+        try:
+            reden = venster.sluit_reden()
+        except (AttributeError, tk.TclError):
+            reden = ""
+
+        if reden:
+            venster.lift()
+            venster.focus_set()
+            messagebox.showwarning("onboarding", reden, parent=root)
+            return
+
+    root.destroy()
 
 def systeem_wijzigen():
     global systeem_actief
@@ -224,6 +342,10 @@ foutmelding.pack()
 
 loginbutton = ttk.Button(login_frame, text="Log in", command=inloggen, style="Accent.TButton")
 loginbutton.pack(fill="x", pady=10)
+
+registerbutton = ttk.Button(login_frame, text="Account aanmaken", command=toon_registratie)
+registerbutton.pack(fill="x")
+
 userentry.focus_set()
 
 # Dashboard: dit frame wordt pas zichtbaar na het inloggen.
@@ -293,7 +415,14 @@ alarm.pack()
 alarmbutton = ttk.Button(dashboard_frame, text="Simuleer activatie",command=onclick_alarm_activate)
 alarmbutton.pack()
 
-logboekbutton = ttk.Button(dashboard_frame,text="Bekijk gebeurtenissenlogboek",command=toon_logboek)
-logboekbutton.pack(pady=20)
+knoppen = ttk.Frame(dashboard_frame)
+knoppen.pack(pady=20)
 
+onboardingbutton = ttk.Button(knoppen, text="Onboarding", command=toon_onboarding, style="Accent.TButton")
+onboardingbutton.pack(side="left", padx=(0, 8))
+
+logboekbutton = ttk.Button(knoppen, text="Bekijk gebeurtenissenlogboek", command=toon_logboek)
+logboekbutton.pack(side="left")
+
+root.protocol("WM_DELETE_WINDOW", sluit_desktop)
 root.mainloop()

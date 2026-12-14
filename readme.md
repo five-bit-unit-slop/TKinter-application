@@ -14,13 +14,19 @@ Een vereenvoudigde versie van de Smart Security Tkinter-app met het Azure light-
    python main.py
    ```
 
-   Gebruik zo nodig `python3 main.py`. Een grafische desktopomgeving is vereist; extra Python-pakketten zijn niet nodig.
+   Gebruik zo nodig `python3 main.py`. Een grafische desktopomgeving is vereist. Installeer eerst de pakketten met `pip install -r requirements.txt`.
 
 ## Gebruik
 
-Log in met gebruikersnaam `user` en wachtwoord `SuperP4ss!`. Activeer het systeem om een opening van de deur, achterdeur of het achterraam te simuleren. Een gesimuleerde opening blijft open, zoals in het oorspronkelijke prototype.
+Log in met een account dat op de MITM-server bestaat. De app gebruikt standaard `https://mitm-server.5bus.workers.dev`; zet de omgevingsvariabele `MITM_BASE_URL` om een andere server te gebruiken. Activeer het systeem om een opening van de deur, achterdeur of het achterraam te simuleren. Een gesimuleerde opening blijft open, zoals in het oorspronkelijke prototype.
 
-**Let op:** dit is een prototype. De inloggegevens staan in de broncode; er is geen echte authenticatie of verbinding met beveiligingshardware.
+**Let op:** dit is een prototype. De login en het ophalen van gegevens lopen via de MITM-server, maar de deur-, raam- en alarmknoppen zijn nog simulaties zonder verbinding met echte hardware.
+
+## Onboarding
+
+Log in met je MITM-account en klik op **Onboarding**. Je kunt daar ook een account aanmaken met een activatiecode. Registreer de DMZ-hub en sla `config.nieuw.json` op. Daarna stuur je via **PICO SENSOR** de wifi naar de pico. Onboarding kan ook los worden gestart met `python onboardingTK.py`; dan log je daar zelf in.
+
+De `config.nieuw.json` bevat het hubtoken maar geen mqtt-wachtwoord. Kopieer hem naar de DMZ en draai daar `python3 config_import.py /home/espress0/config.nieuw.json`. Die neemt de mqtt-gegevens van de pi over. Daarna `sudo systemctl restart mqtt-bridge`.
 
 ## Herkomst en licentie
 

@@ -26,5 +26,41 @@
     {
         "tijdstip": "08-12-2026 14:38:19",
         "bericht": "Alarm geactiveerd"
+    },
+    {
+        "tijdstip": "14-12-2026 16:35:38",
+        "bericht": "Gebruiker ingelogd"
+    },
+    {
+        "tijdstip": "14-12-2026 16:48:46",
+        "bericht": "Gebruiker ingelogd"
+    },
+    {
+        "tijdstip": "14-12-2026 16:52:29",
+        "bericht": "Gebruiker ingelogd"
+    },
+    {
+        "tijdstip": "14-12-2026 17:53:41",
+        "bericht": "Gebruiker ingelogd"
+    },
+    {
+        "tijdstip": "14-12-2026 17:54:40",
+        "bericht": "Gebruiker ingelogd"
+    },
+    {
+        "tijdstip": "14-12-2026 18:09:25",
+        "bericht": "Gebruiker ingelogd"
+    },
+    {
+        "tijdstip": "14-12-2026 18:11:00",
+        "bericht": "Gebruiker ingelogd"
+    },
+    {
+        "tijdstip": "14-12-2026 18:11:52",
+        "bericht": "Gebruiker ingelogd"
+    },
+    {
+        "tijdstip": "14-12-2026 18:15:15",
+        "bericht": "Gebruiker ingelogd"
     }
 ]
