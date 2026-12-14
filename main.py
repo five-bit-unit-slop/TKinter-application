@@ -4,7 +4,7 @@ from tkinter import ttk, messagebox
 import json, os, threading
 from datetime import datetime
 
-import mitm
+from drivers import mitm
 import onboardingTK
 
 # Maak het venster en zet het Azure light-thema aan.
@@ -132,7 +132,6 @@ def inloggen():
     foutmelding.config(text="Bezig met inloggen...")
     loginbutton.config(state="disabled")
 
-    # Netwerkverkeer in een thread, anders bevriest het venster tijdens de request.
     def login_uitvoeren():
         try:
             mitm.login(input_username, input_pass)
@@ -145,7 +144,7 @@ def inloggen():
         else:
             root.after(0, login_gelukt)
 
-    threading.Thread(target=login_uitvoeren, daemon=True).start()
+    threading.Thread(target=login_uitvoeren, daemon=True).start() # anders bevriest het venster tijdens de request
 
 def login_gelukt():
     loginbutton.config(state="normal")
@@ -166,91 +165,94 @@ def login_mislukt(bericht, wis_gebruiker):
     else:
         passentry.focus_set()
 
+formaat_activatiecode = "XXXX-XXXX-XXXX" # staat alvast in het veld, hoef je niet zelf te raden
+reg_code_placeholder = False
+
+def code_placeholder_aan(event=None):
+    global reg_code_placeholder
+
+    if reg_code.get().strip():
+        return
+
+    reg_code_placeholder = True
+    reg_code.configure(foreground="gray")
+    reg_code.delete(0, tk.END)
+    reg_code.insert(0, formaat_activatiecode)
+
+def code_placeholder_weg(event=None):
+    global reg_code_placeholder
+
+    if not reg_code_placeholder:
+        return
+
+    reg_code_placeholder = False
+    reg_code.delete(0, tk.END)
+    reg_code.configure(foreground="black")
+
 def toon_registratie():
-    reg = tk.Toplevel(root)
-    reg.title("AEGIS Registreren")
-    reg.geometry("420x420")
-    reg.resizable(False, False)
-    reg.transient(root)
+    global reg_code_placeholder
 
-    if os.name == "nt":
-        reg.iconbitmap(ico_bestand)
-
-    ttk.Label(reg, text="Account aanmaken", font=("Arial", 18, "bold")).pack(pady=(20, 4))
-    ttk.Label(reg, text="Je hebt een activatiecode nodig.").pack(pady=(0, 15))
-
-    form = ttk.Frame(reg)
-    form.pack(fill="x", padx=35)
-
-    ttk.Label(form, text="Gebruikersnaam").pack(anchor="w")
-    reg_gebruiker = ttk.Entry(form, width=36)
-    reg_gebruiker.pack(fill="x", pady=(3, 10))
-
-    ttk.Label(form, text="Wachtwoord").pack(anchor="w")
-    reg_wachtwoord = ttk.Entry(form, width=36, show="*")
-    reg_wachtwoord.pack(fill="x", pady=(3, 10))
-
-    ttk.Label(form, text="Activatiecode").pack(anchor="w")
-    reg_code = ttk.Entry(form, width=36)
-    reg_code.pack(fill="x", pady=(3, 2))
-    ttk.Label(form, text="Formaat: XXXX-XXXX-XXXX", font=("Arial", 9)).pack(anchor="w")
-
-    reg_fout = ttk.Label(reg, text="", wraplength=350)
-    reg_fout.pack(pady=(10, 0))
-
-    reg_knop = ttk.Button(reg, text="Registreren", style="Accent.TButton")
-    reg_knop.pack(fill="x", padx=35, pady=(10, 20))
-
-    def reg_mislukt(bericht):
-        if not reg.winfo_exists():
-            return
-
-        reg_knop.config(state="normal")
-        vertaling = {
-            "Username already exists.": "Deze gebruikersnaam bestaat al.",
-            "Invalid or already used activation code.": "Ongeldige of al gebruikte activatiecode.",
-            "Register is disabled at this moment.": "Registreren is momenteel uitgeschakeld.",
-        }
-        reg_fout.config(text=vertaling.get(bericht, bericht))
-
-    def reg_gelukt():
-        if not reg.winfo_exists():
-            return
-
-        gebruikersnaam = reg_gebruiker.get().strip()
-        reg.destroy()
-        userentry.delete(0, tk.END)
-        userentry.insert(0, gebruikersnaam)
-        passentry.delete(0, tk.END)
-        passentry.focus_set()
-        foutmelding.config(text="Account aangemaakt, log nu in.")
-        messagebox.showinfo("Account aangemaakt", "Je account is aangemaakt. Log in met je nieuwe gegevens.")
-
-    def registreren():
-        gebruikersnaam = reg_gebruiker.get().strip()
-        wachtwoord = reg_wachtwoord.get()
-        code = reg_code.get().strip()
-
-        if not gebruikersnaam or not wachtwoord or not code:
-            reg_fout.config(text="Vul alle velden in.")
-            return
-
-        reg_knop.config(state="disabled")
-        reg_fout.config(text="Bezig met registreren...")
-
-        def register_uitvoeren():
-            try:
-                mitm.register(gebruikersnaam, wachtwoord, code)
-            except (OSError, ValueError) as e:
-                bericht = str(e)
-                root.after(0, lambda bericht=bericht: reg_mislukt(bericht))
-            else:
-                root.after(0, reg_gelukt)
-
-        threading.Thread(target=register_uitvoeren, daemon=True).start()
-
-    reg_knop.config(command=registreren)
+    foutmelding.config(text="")
+    reg_fout.config(text="")
+    reg_wachtwoord.delete(0, tk.END)
+    reg_code_placeholder = False
+    reg_code.delete(0, tk.END)
+    code_placeholder_aan()
+    login_frame.pack_forget()
+    registratie_frame.pack(expand=True)
     reg_gebruiker.focus_set()
+
+def toon_login():
+    registratie_frame.pack_forget()
+    login_frame.pack(expand=True)
+    userentry.focus_set()
+
+def reg_mislukt(bericht):
+    reg_knop.config(state="normal")
+    terug_knop.config(state="normal")
+
+    vertaling = {
+        "Username already exists.": "Deze gebruikersnaam bestaat al.",
+        "Invalid or already used activation code.": "Ongeldige of al gebruikte activatiecode.",
+        "Register is disabled at this moment.": "Registreren is momenteel uitgeschakeld.",
+    }
+    reg_fout.config(text=vertaling.get(bericht, bericht))
+
+def reg_gelukt(gebruikersnaam):
+    reg_knop.config(state="normal")
+    terug_knop.config(state="normal")
+
+    toon_login()
+    userentry.delete(0, tk.END)
+    userentry.insert(0, gebruikersnaam)
+    passentry.delete(0, tk.END)
+    passentry.focus_set()
+    foutmelding.config(text="Account aangemaakt, log nu in.")
+    messagebox.showinfo("Account aangemaakt", "Je account is aangemaakt. Log in met je nieuwe gegevens.", parent=root)
+
+def registreren():
+    gebruikersnaam = reg_gebruiker.get().strip()
+    wachtwoord = reg_wachtwoord.get()
+    code = "" if reg_code_placeholder else reg_code.get().strip() # placeholder telt niet als code
+
+    if not gebruikersnaam or not wachtwoord or not code:
+        reg_fout.config(text="Vul alle velden in.")
+        return
+
+    reg_knop.config(state="disabled")
+    terug_knop.config(state="disabled")
+    reg_fout.config(text="Bezig met registreren...")
+
+    def register_uitvoeren():
+        try:
+            mitm.register(gebruikersnaam, wachtwoord, code)
+        except (OSError, ValueError) as e:
+            bericht = str(e)
+            root.after(0, lambda bericht=bericht: reg_mislukt(bericht))
+        else:
+            root.after(0, lambda: reg_gelukt(gebruikersnaam))
+
+    threading.Thread(target=register_uitvoeren, daemon=True).start()
 
 def toon_onboarding():
     global onboarding_venster
@@ -260,8 +262,7 @@ def toon_onboarding():
         onboarding_venster.focus_set()
         return
 
-    # zelfde proces, dus mitm.user_token van de dashboard-login blijft geldig
-    onboarding_venster = onboardingTK.open_onboarding(root, huidige_gebruiker)
+    onboarding_venster = onboardingTK.open_onboarding(root, huidige_gebruiker) # zelfde proces, dus mitm.user_token blijft geldig
 
 def sluit_desktop():
     venster = onboarding_venster
@@ -343,10 +344,40 @@ foutmelding.pack()
 loginbutton = ttk.Button(login_frame, text="Log in", command=inloggen, style="Accent.TButton")
 loginbutton.pack(fill="x", pady=10)
 
-registerbutton = ttk.Button(login_frame, text="Account aanmaken", command=toon_registratie)
+registerbutton = ttk.Button(login_frame, text="Registreren", command=toon_registratie)
 registerbutton.pack(fill="x")
 
 userentry.focus_set()
+
+# Registratiescherm, gewoon in hetzelfde venster (geen los popup gedoe)
+registratie_frame = ttk.Frame(root, padding=25)
+
+ttk.Label(registratie_frame, text="Account aanmaken", font=("Arial", 23, "bold")).pack(pady=(0, 8))
+ttk.Label(registratie_frame, text="Je hebt een activatiecode nodig.").pack(pady=(0, 18))
+
+ttk.Label(registratie_frame, text="Gebruikersnaam").pack(anchor="w")
+reg_gebruiker = ttk.Entry(registratie_frame, width=30)
+reg_gebruiker.pack(pady=(5, 15))
+
+ttk.Label(registratie_frame, text="Wachtwoord").pack(anchor="w")
+reg_wachtwoord = ttk.Entry(registratie_frame, width=30, show="*")
+reg_wachtwoord.pack(pady=(5, 15))
+
+ttk.Label(registratie_frame, text="Activatiecode").pack(anchor="w")
+reg_code = ttk.Entry(registratie_frame, width=30)
+reg_code.pack(pady=(5, 10))
+reg_code.bind("<FocusIn>", code_placeholder_weg)
+reg_code.bind("<FocusOut>", code_placeholder_aan)
+code_placeholder_aan()
+
+reg_fout = ttk.Label(registratie_frame, text="", wraplength=300)
+reg_fout.pack()
+
+reg_knop = ttk.Button(registratie_frame, text="Registreren", command=registreren, style="Accent.TButton")
+reg_knop.pack(fill="x", pady=(10, 5))
+
+terug_knop = ttk.Button(registratie_frame, text="Terug naar inloggen", command=toon_login)
+terug_knop.pack(fill="x")
 
 # Dashboard: dit frame wordt pas zichtbaar na het inloggen.
 dashboard_frame = ttk.Frame(root)

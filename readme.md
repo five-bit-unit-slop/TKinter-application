@@ -6,7 +6,7 @@ Een vereenvoudigde versie van de Smart Security Tkinter-app met het Azure light-
 
 ## Starten
 
-1. Pak het hele archief uit. Houd `main.py`, `azure.tcl` en de map `theme` bij elkaar.
+1. Pak het hele archief uit. Houd `main.py`, `azure.tcl`, de map `theme`, `assets` en `drivers` bij elkaar.
 2. Installeer Python 3 met Tkinter. Op sommige Linux-systemen heb je ook `python3-tk` nodig.
 3. Open een terminal in de uitgepakte map en voer uit:
 
@@ -24,9 +24,9 @@ Log in met een account dat op de MITM-server bestaat. De app gebruikt standaard 
 
 ## Onboarding
 
-Log in met je MITM-account en klik op **Onboarding**. Je kunt daar ook een account aanmaken met een activatiecode. Registreer de DMZ-hub en sla `config.nieuw.json` op. Daarna stuur je via **PICO SENSOR** de wifi naar de pico. Onboarding kan ook los worden gestart met `python onboardingTK.py`; dan log je daar zelf in.
+Log in met je MITM-account en klik op **Onboarding**. Je kunt daar ook een account aanmaken met een activatiecode. Ga naar **DMZ HUB** en registreer de hub: de app zoekt de DMZ automatisch op het netwerk en stuurt de config direct naar de pi. Ziet hij geen DMZ, gebruik dan **Zoek via bluetooth** onderaan het scherm. De DMZ neemt de mqtt-gegevens van de pi over en herstart de bridge zelf. Daarna stuur je via **PICO SENSOR** de wifi naar de pico. Onboarding kan ook los worden gestart met `python onboardingTK.py`; dan log je daar zelf in.
 
-De `config.nieuw.json` bevat het hubtoken maar geen mqtt-wachtwoord. Kopieer hem naar de DMZ en draai daar `python3 config_import.py /home/espress0/config.nieuw.json`. Die neemt de mqtt-gegevens van de pi over. Daarna `sudo systemctl restart mqtt-bridge`.
+De DMZ moet `nus-server[linux]` hebben draaien (zie `../DMZ/README.md`); de app gebruikt `nus-client-plus` voor bluetooth.
 
 ## Herkomst en licentie
 

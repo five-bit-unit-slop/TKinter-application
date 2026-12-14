@@ -8,6 +8,7 @@ BASE_URL = os.environ.get("MITM_BASE_URL", "https://mitm-server.5bus.workers.dev
 TIMEOUT = 15
 USER_TOKEN_FORMAT = re.compile(r"5bus_u_[0-9a-f]{64}")
 HUB_TOKEN_FORMAT = re.compile(r"5bus_h_[0-9a-f]{64}")
+ACTIVATIECODE_FORMAT = re.compile(r"[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}") # zelfde tekens als de server
 
 user_token = ""
 token_expires = ""
@@ -90,6 +91,8 @@ def register(username, password, activation_code):
         raise ValueError("Gebruikersnaam en wachtwoord mogen maximaal 255 tekens zijn.")
     if len(activation_code) > 255:
         raise ValueError("De activatiecode is te lang.")
+    if not ACTIVATIECODE_FORMAT.fullmatch(activation_code):
+        raise ValueError("Ongeldige activatiecode. Gebruik het formaat XXXX-XXXX-XXXX.")
 
     result = post("/auth/register", {
         "username": username,

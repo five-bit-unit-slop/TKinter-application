@@ -2,12 +2,11 @@ import os
 import queue
 import threading
 import tkinter as tk
-from tkinter import ttk, messagebox, filedialog
+from tkinter import ttk, messagebox
 
 from PIL import Image, ImageTk
 
-import mitm
-import onboarding
+from drivers import mitm, onboarding
 
 #vars
 map_van_app = os.path.dirname(os.path.abspath(__file__))
@@ -20,18 +19,22 @@ dmz_bezig = False
 pico_bezig = False
 dmz_hub = None
 dmz_config = None
-dmz_opgeslagen = False
+dmz_verzonden = False
+dmz_gevonden = None
+dmz_zoekt = False
 
-token_kwijt = "De hub is aangemaakt, maar config.json is nog niet opgeslagen.\nHet hubtoken kan je daarna niet meer terughalen. Toch doorgaan?"
+token_kwijt = "De hub is aangemaakt, maar de config is nog niet naar de DMZ gestuurd.\nHet hubtoken kan je daarna niet meer terughalen. Toch doorgaan?"
 
 def open_onboarding(parent=None, gebruikersnaam=""):
-    global dmz_bezig, pico_bezig, dmz_hub, dmz_config, dmz_opgeslagen
+    global dmz_bezig, pico_bezig, dmz_hub, dmz_config, dmz_verzonden, dmz_gevonden, dmz_zoekt
 
     dmz_bezig = False
     pico_bezig = False
     dmz_hub = None
     dmz_config = None
-    dmz_opgeslagen = False
+    dmz_verzonden = False
+    dmz_gevonden = None
+    dmz_zoekt = False
     dmz_berichten = queue.Queue()
     pico_berichten = queue.Queue()
 
@@ -101,6 +104,7 @@ def open_onboarding(parent=None, gebruikersnaam=""):
         login_frame.pack_forget()
         pico_frame.pack_forget()
         dmz_frame.pack(fill="both", expand=True, padx=25, pady=15)
+        zoek_dmz() # meteen zoeken zodra je t dmz scherm op gaat
 
 
     def toon_pico():
@@ -176,10 +180,8 @@ def open_onboarding(parent=None, gebruikersnaam=""):
             return
 
         dmz_bezig = True
-        dmz_knop.configure(state="disabled")
-        dmz_save_knop.configure(state="disabled")
-        dmz_provision_knop.configure(state="disabled")
         dmz_status.configure(text="bezig met hub registreren...")
+        werk_dmz_knoppen_bij()
 
         thread = threading.Thread(target=dmz_onboarden, args=(apparaat,), daemon=True)
         thread.start()
@@ -188,7 +190,7 @@ def open_onboarding(parent=None, gebruikersnaam=""):
     def dmz_onboarden(apparaat):
         try:
             hub = mitm.register_hub() # gebruikt het user token uit de login
-            config = onboarding.maak_dmz_config(hub["token"], apparaat) # mqtt gegevens vult config_import.py op de pi in
+            config = onboarding.maak_dmz_config(hub["token"], apparaat) # mqtt gegevens van de pi blijven daar, de dmz vult ze zelf aan
             dmz_berichten.put(("hub", (hub, config))) # token vanaf hier in het geheugen, niet meer kwijt
 
             try:
@@ -207,8 +209,8 @@ def open_onboarding(parent=None, gebruikersnaam=""):
             return
 
         dmz_bezig = True
-        dmz_provision_knop.configure(state="disabled")
         dmz_status.configure(text="pico opnieuw provisionen...")
+        werk_dmz_knoppen_bij()
 
         thread = threading.Thread(target=provision_pico, args=(dmz_hub["token"], dmz_config["apparaat"]), daemon=True)
         thread.start()
@@ -222,8 +224,128 @@ def open_onboarding(parent=None, gebruikersnaam=""):
             dmz_berichten.put(("provision_fout", str(e)))
 
 
+    def werk_dmz_knoppen_bij():
+        if dmz_bezig:
+            dmz_send_knop.configure(text="Bezig...", state="disabled")
+        elif dmz_zoekt:
+            dmz_send_knop.configure(text="DMZ zoeken...", state="disabled")
+        elif dmz_gevonden:
+            dmz_send_knop.configure(text="Opnieuw sturen" if dmz_verzonden else "Stuur config", state="normal" if dmz_config else "disabled")
+        else:
+            dmz_send_knop.configure(text="Zoek DMZ opnieuw", state="normal")
+
+        if dmz_config and not dmz_bezig and not dmz_zoekt:
+            dmz_bt_knop.configure(state="normal")
+        else:
+            dmz_bt_knop.configure(state="disabled")
+
+        if dmz_bezig or dmz_config:
+            dmz_knop.configure(state="disabled")
+        else:
+            dmz_knop.configure(state="normal")
+
+        dmz_provision_knop.configure(state="disabled" if dmz_bezig else "normal")
+
+
+    def zoek_dmz():
+        global dmz_zoekt, dmz_gevonden
+
+        if dmz_zoekt or dmz_bezig:
+            return
+
+        dmz_zoekt = True
+        dmz_gevonden = None
+        dmz_status.configure(text="DMZ zoeken op het netwerk...")
+        werk_dmz_knoppen_bij()
+
+        def zoek_uitvoeren():
+            try:
+                gevonden = onboarding.zoek_dmz_netwerk()
+                dmz_berichten.put(("netwerk", gevonden))
+            except Exception as e:
+                dmz_berichten.put(("netwerk_fout", str(e)))
+
+        threading.Thread(target=zoek_uitvoeren, daemon=True).start()
+
+
+    def stuur_netwerk(dmz, config):
+        global dmz_bezig
+
+        if dmz_bezig:
+            return
+
+        dmz_bezig = True
+        dmz_status.configure(text="config sturen naar " + dmz["ip"] + "...")
+        werk_dmz_knoppen_bij()
+
+        def stuur_uitvoeren():
+            try:
+                apparaat = onboarding.stuur_dmz_config(dmz, config)
+                dmz_berichten.put(("verzonden", ("netwerk", apparaat)))
+            except Exception as e:
+                dmz_berichten.put(("verstuur_fout", str(e)))
+
+        threading.Thread(target=stuur_uitvoeren, daemon=True).start()
+
+
+    def dmz_send_klik():
+        if dmz_bezig or dmz_zoekt:
+            return
+
+        if dmz_gevonden and dmz_config:
+            stuur_netwerk(dmz_gevonden, dmz_config)
+        else:
+            zoek_dmz()
+
+
+    def stuur_bluetooth():
+        global dmz_bezig
+
+        if dmz_bezig or dmz_zoekt:
+            return
+
+        if not dmz_config:
+            messagebox.showwarning("dmz", "registreer eerst de hub")
+            return
+
+        dmz_bezig = True
+        dmz_status.configure(text="DMZ zoeken via bluetooth...")
+        werk_dmz_knoppen_bij()
+
+        def bluetooth_uitvoeren():
+            try:
+                apparaat = onboarding.stuur_dmz_config_ble(dmz_config, log=lambda tekst: dmz_berichten.put(("bt_log", tekst)))
+                dmz_berichten.put(("verzonden", ("bluetooth", apparaat)))
+            except Exception as e:
+                dmz_berichten.put(("verstuur_fout", str(e)))
+
+        threading.Thread(target=bluetooth_uitvoeren, daemon=True).start()
+
+
+    def probeer_versturen():
+        if dmz_config and dmz_gevonden and not dmz_verzonden and not dmz_bezig and not dmz_zoekt:
+            stuur_netwerk(dmz_gevonden, dmz_config)
+            return True
+
+        return False
+
+
+    def na_hub_klaar(tekst):
+        if dmz_verzonden:
+            dmz_status.configure(text=tekst + "\nconfig was al verstuurd.")
+        elif dmz_gevonden:
+            dmz_status.configure(text=tekst)
+            probeer_versturen()
+        elif dmz_zoekt:
+            dmz_status.configure(text=tekst + "\nDMZ zoeken op het netwerk...")
+        else:
+            dmz_status.configure(text=tekst + "\ngeen DMZ op het netwerk gevonden, gebruik bluetooth hieronder.")
+
+        werk_dmz_knoppen_bij()
+
+
     def dmz_verwerk():
-        global dmz_bezig, dmz_hub, dmz_config
+        global dmz_bezig, dmz_zoekt, dmz_gevonden, dmz_hub, dmz_config, dmz_verzonden
 
         if not root.winfo_exists():
             return
@@ -234,62 +356,78 @@ def open_onboarding(parent=None, gebruikersnaam=""):
             except queue.Empty:
                 break
 
-            if soort == "hub":
+            if soort == "netwerk":
+                dmz_zoekt = False
+                dmz_gevonden = data
+
+                if data:
+                    dmz_status.configure(text="DMZ gevonden op " + data["ip"])
+                    probeer_versturen()
+                elif dmz_config:
+                    dmz_status.configure(text="Geen DMZ op het netwerk gevonden. Gebruik bluetooth hieronder.")
+                else:
+                    dmz_status.configure(text="Geen DMZ op het netwerk gevonden. Bluetooth kan zodra de hub klaar is.")
+
+                werk_dmz_knoppen_bij()
+            elif soort == "netwerk_fout":
+                dmz_zoekt = False
+                dmz_gevonden = None
+                dmz_status.configure(text="Netwerk zoeken mislukt: " + data)
+                werk_dmz_knoppen_bij()
+            elif soort == "hub":
                 dmz_hub, dmz_config = data
                 dmz_status.configure(text="Gateway ID: " + dmz_hub["gateway_id"] + "\nhub geregistreerd, pico provisionen...")
-                dmz_save_knop.configure(state="normal")
+                werk_dmz_knoppen_bij()
             elif soort == "provision_ok":
                 dmz_bezig = False
                 dmz_provision_knop.pack_forget()
-                dmz_status.configure(text="Gateway ID: " + dmz_hub["gateway_id"] + "\nklaar, sla config.json op en zet hem op de DMZ. Pico wifi doe je via PICO SENSOR.")
+                na_hub_klaar("Gateway ID: " + dmz_hub["gateway_id"] + "\npico geprovisioneerd.")
             elif soort == "provision_fout":
                 dmz_bezig = False
                 dmz_provision_knop.configure(state="normal")
                 dmz_provision_knop.pack(fill="x", padx=100, pady=3, before=dmz_bottom)
-                dmz_status.configure(text="Gateway ID: " + dmz_hub["gateway_id"] + "\nhub is klaar, maar pico provisionen mislukte: " + data)
+                dmz_status.configure(text="Gateway ID: " + dmz_hub["gateway_id"] + "\npico provisionen mislukte: " + data)
                 messagebox.showwarning("pico provisionen", data)
+                probeer_versturen()
+                werk_dmz_knoppen_bij()
             elif soort == "fout":
                 dmz_bezig = False
-                dmz_knop.configure(state="normal")
                 dmz_status.configure(text="mislukt: " + data)
+                werk_dmz_knoppen_bij()
                 messagebox.showerror("onboarding mislukt", data)
+            elif soort == "bt_log":
+                dmz_status.configure(text=data)
+            elif soort == "verzonden":
+                route, apparaat = data
+                dmz_bezig = False
+                dmz_verzonden = True
+
+                if route == "netwerk":
+                    dmz_status.configure(text="config verstuurd naar " + (dmz_gevonden["ip"] if dmz_gevonden else "?") + " (" + apparaat + "). De DMZ herstart zelf.")
+                else:
+                    dmz_status.configure(text="config via bluetooth verstuurd (" + apparaat + "). De DMZ herstart zelf.")
+
+                werk_dmz_knoppen_bij()
+            elif soort == "verstuur_fout":
+                dmz_bezig = False
+                dmz_status.configure(text="config sturen mislukt: " + data)
+                werk_dmz_knoppen_bij()
+                messagebox.showerror("config sturen", data)
 
         root.after(100, dmz_verwerk)
 
 
-    def dmz_opslaan():
-        global dmz_opgeslagen
-
-        if not dmz_config:
-            return
-
-        bestand = filedialog.asksaveasfilename(title="DMZ config opslaan", defaultextension=".json", initialfile="config.nieuw.json", filetypes=[("JSON", "*.json"), ("Alle bestanden", "*.*")])
-
-        if not bestand:
-            return
-
-        try:
-            onboarding.save_dmz_config(bestand, dmz_config)
-        except (OSError, ValueError) as e:
-            messagebox.showerror("opslaan mislukt", str(e))
-            return
-
-        dmz_opgeslagen = True
-        dmz_status.configure(text="config.nieuw.json opgeslagen")
-        messagebox.showinfo("opgeslagen", "config.nieuw.json staat klaar.\nKopieer hem naar de DMZ en draai daar:\npython3 config_import.py /home/espress0/config.nieuw.json\nsudo systemctl restart mqtt-bridge")
-
-
     def dmz_reset():
-        global dmz_bezig, dmz_hub, dmz_config, dmz_opgeslagen
+        global dmz_bezig, dmz_hub, dmz_config, dmz_verzonden, dmz_gevonden
 
         dmz_bezig = False
         dmz_hub = None
         dmz_config = None
-        dmz_opgeslagen = False
-        dmz_knop.configure(state="normal")
+        dmz_verzonden = False
+        dmz_gevonden = None
         dmz_provision_knop.pack_forget()
-        dmz_save_knop.configure(state="disabled")
-        dmz_status.configure(text="Sensoren: pir (bool) en ldr (raw). MQTT-gegevens blijven op de DMZ (config_import.py neemt ze over).")
+        dmz_status.configure(text="De app zoekt de DMZ op het netwerk en stuurt de config. MQTT-gegevens blijven op de DMZ.")
+        werk_dmz_knoppen_bij()
 
 
     def dmz_terug():
@@ -297,7 +435,7 @@ def open_onboarding(parent=None, gebruikersnaam=""):
             messagebox.showwarning("bezig", "wacht tot de onboarding klaar is")
             return
 
-        if dmz_hub and not dmz_opgeslagen:
+        if dmz_hub and not dmz_verzonden:
             if not messagebox.askyesno("hubtoken", token_kwijt):
                 return
 
@@ -312,7 +450,7 @@ def open_onboarding(parent=None, gebruikersnaam=""):
             messagebox.showwarning("bezig", "wacht tot de onboarding klaar is")
             return
 
-        if dmz_hub and not dmz_opgeslagen:
+        if dmz_hub and not dmz_verzonden:
             if not messagebox.askyesno("hubtoken", token_kwijt):
                 return
 
@@ -320,11 +458,11 @@ def open_onboarding(parent=None, gebruikersnaam=""):
 
 
     def sluit_reden():
-        # de hoofdapp mag niet stilletjes dichtgaan als het hubtoken nog niet is opgeslagen
+        # de hoofdapp mag niet stilletjes dichtgaan als het hubtoken nog niet naar de dmz is
         if dmz_bezig or pico_bezig:
             return "wacht tot de onboarding klaar is"
-        if dmz_hub and not dmz_opgeslagen:
-            return "sla eerst config.json op, anders ben je het hubtoken kwijt"
+        if dmz_hub and not dmz_verzonden:
+            return "stuur eerst de config naar de DMZ, anders ben je het hubtoken kwijt"
         return ""
 
 
@@ -452,7 +590,7 @@ def open_onboarding(parent=None, gebruikersnaam=""):
     ttk.Label(dmz_form, text="Apparaat naam").grid(row=0, column=0, sticky="w", pady=1)
     ttk.Entry(dmz_form, textvariable=apparaat_naam, width=32).grid(row=0, column=1, pady=1)
 
-    dmz_status = ttk.Label(dmz_frame, text="Sensoren: pir (bool) en ldr (raw). MQTT-gegevens blijven op de DMZ (config_import.py neemt ze over).", wraplength=580, justify="left")
+    dmz_status = ttk.Label(dmz_frame, text="De app zoekt de DMZ op het netwerk en stuurt de config. MQTT-gegevens blijven op de DMZ.", wraplength=580, justify="left")
     dmz_status.pack(pady=(8, 0))
 
     dmz_knop = ttk.Button(dmz_frame, text="Registreer hub", command=start_dmz, style="Accent.TButton")
@@ -463,10 +601,13 @@ def open_onboarding(parent=None, gebruikersnaam=""):
     dmz_bottom = ttk.Frame(dmz_frame)
     dmz_bottom.pack(fill="x", padx=100, pady=(3, 0))
 
-    dmz_save_knop = ttk.Button(dmz_bottom, text="Opslaan config.json", command=dmz_opslaan, state="disabled")
-    dmz_save_knop.pack(side="left", fill="x", expand=True, padx=(0, 4))
+    dmz_send_knop = ttk.Button(dmz_bottom, text="DMZ zoeken...", command=dmz_send_klik, state="disabled")
+    dmz_send_knop.pack(side="left", fill="x", expand=True, padx=(0, 4))
 
     ttk.Button(dmz_bottom, text="Terug", command=dmz_terug).pack(side="left")
+
+    dmz_bt_knop = ttk.Button(dmz_frame, text="Zoek via bluetooth", command=stuur_bluetooth, state="disabled")
+    dmz_bt_knop.pack(fill="x", padx=100, pady=(6, 0))
 
     # Pico scherm
     ttk.Label(pico_frame, text="PICO SENSOR", font=("Verdana", 18)).pack(pady=(0, 4))
