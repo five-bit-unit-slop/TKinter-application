@@ -1,6 +1,7 @@
 # backend voor Midas z'n onboarding schermen, geen tkinter troep hier
 import json
 import re
+import select
 import socket
 import time
 
@@ -95,19 +96,52 @@ def maak_dmz_config(hub_token, apparaat, mqtt_host="localhost", mqtt_username=""
     }
 
 
+def _lokale_ipv4():
+    adressen = ["127.0.0.1"] # lokaal testen en mock
+
+    try:
+        for ip in socket.gethostbyname_ex(socket.gethostname())[2]:
+            if ip not in adressen:
+                adressen.append(ip)
+    except OSError:
+        pass
+
+    return adressen
+
+
 def zoek_dmz_netwerk(timeout=NETWERK_TIMEOUT):
-    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
-    sock.settimeout(0.5)
+    sockets = []
+
+    for ip in _lokale_ipv4():
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+
+        try:
+            sock.bind((ip, 0)) # per interface, anders gaat 255.255.255.255 maar een kant op
+        except OSError:
+            sock.close()
+            continue
+
+        sock.setblocking(False)
+        sockets.append((sock, ip.startswith("127.")))
+
+    if not sockets: # hopeloos geval, gewoon proberen zonder bind
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+        sock.setblocking(False)
+        sockets.append((sock, False))
 
     deadline = time.time() + timeout
     verstuurd = False
     volgende = 0
+    alle_sockets = [sock for sock, _ in sockets]
 
     try:
         while time.time() < deadline:
             if time.time() >= volgende: # broadcast een paar keer, udp mag best kwijt raken
-                for host in ("255.255.255.255", "127.0.0.1"):
+                for sock, lokaal in sockets:
+                    host = "127.0.0.1" if lokaal else "255.255.255.255"
+
                     try:
                         sock.sendto(DMZ_SETUP_MAGIC, (host, DMZ_SETUP_PORT))
                         verstuurd = True
@@ -116,29 +150,32 @@ def zoek_dmz_netwerk(timeout=NETWERK_TIMEOUT):
 
                 volgende = time.time() + 1
 
-            try:
-                data, adres = sock.recvfrom(1024)
-            except socket.timeout:
-                continue
-            except OSError: # windows gooit connection reset als er niks op de poort luistert
-                time.sleep(0.05)
-                continue
+            wacht = max(0.0, min(0.5, deadline - time.time()))
+            lezen, _, _ = select.select(alle_sockets, [], [], wacht)
 
-            try:
-                antwoord = json.loads(data.decode("utf-8", "replace"))
-            except ValueError:
-                continue
+            for sock in lezen:
+                try:
+                    data, adres = sock.recvfrom(1024)
+                except OSError: # windows gooit connection reset als er niks op de poort luistert
+                    time.sleep(0.05)
+                    continue
 
-            if not isinstance(antwoord, dict) or antwoord.get("service") != "dmz-setup":
-                continue
+                try:
+                    antwoord = json.loads(data.decode("utf-8", "replace"))
+                except ValueError:
+                    continue
 
-            return {
-                "ip": antwoord.get("ip") or adres[0],
-                "port": int(antwoord.get("port", DMZ_SETUP_PORT)),
-                "ble": antwoord.get("ble", DMZ_BLE_NAAM)
-            }
+                if not isinstance(antwoord, dict) or antwoord.get("service") != "dmz-setup":
+                    continue
+
+                return {
+                    "ip": antwoord.get("ip") or adres[0],
+                    "port": int(antwoord.get("port", DMZ_SETUP_PORT)),
+                    "ble": antwoord.get("ble", DMZ_BLE_NAAM)
+                }
     finally:
-        sock.close()
+        for sock, _ in sockets:
+            sock.close()
 
     if not verstuurd:
         raise OSError("DMZ zoeken op netwerk lukte niet, check je netwerk")
