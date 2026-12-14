@@ -6,15 +6,20 @@ from datetime import datetime
 
 # Maak het venster en zet het Azure light-thema aan.
 root = tk.Tk()
-root.title("Smart Security System")
+root.title("AEGIS Desktop")
 root.geometry("640x480")
 
 map_van_app = os.path.dirname(os.path.abspath(__file__))
 thema_bestand = os.path.join(map_van_app, "azure.tcl")
 data_bestand = os.path.join(map_van_app, "data.json")
 logboek_bestand = os.path.join(map_van_app, "logboek.json")
+ico_bestand = os.path.join(map_van_app, "aegis.ico")
 root.tk.call("source", thema_bestand)
 root.tk.call("set_theme", "light")
+
+# Windows-venstericoon.
+if os.name == "nt":
+    root.iconbitmap(ico_bestand)
 
 systeem_actief = False
 iterations = 600_000
@@ -201,7 +206,7 @@ def onclick_alarm_activate():
 login_frame = ttk.Frame(root, padding=25)
 login_frame.pack(expand=True)
 
-titel = ttk.Label(login_frame, text="SMART SECURITY", font=("Arial", 23, "bold"))
+titel = ttk.Label(login_frame, text="AEGIS DESKTOP", font=("Arial", 23, "bold"))
 titel.pack(pady=(0, 20))
 
 username = ttk.Label(login_frame, text="Vul je gebruikersnaam in")
@@ -224,7 +229,7 @@ userentry.focus_set()
 # Dashboard: dit frame wordt pas zichtbaar na het inloggen.
 dashboard_frame = ttk.Frame(root)
 
-ttk.Label(dashboard_frame, text="Smart Security System", font=("Arial", 20, "bold")).pack(pady=(0, 10))
+ttk.Label(dashboard_frame, text="AEGIS Desktop", font=("Arial", 20, "bold")).pack(pady=(0, 10))
 ttk.Label(dashboard_frame, text="Je bent ingelogd").pack()
 
 # Datum en tijd
