@@ -1,0 +1,148 @@
+# MITM verbinding, tokens blijven alleen in het geheugen
+import http.client
+import json
+import os
+import re
+import urllib.error
+import urllib.request
+
+BASE_URL = os.environ.get("MITM_BASE_URL", "https://mitm-server.5bus.workers.dev").rstrip("/")
+TIMEOUT = 15
+USER_TOKEN_FORMAT = re.compile(r"5bus_u_[0-9a-f]{64}")
+HUB_TOKEN_FORMAT = re.compile(r"5bus_h_[0-9a-f]{64}")
+
+user_token = ""
+token_expires = ""
+
+
+def post(path, body=None, token=""):
+    headers = {
+        "Accept": "application/json",
+        "User-Agent": "5BUS-TKinter/1.0" # cloudflare vindt plain urllib minder leuk
+    }
+
+    if body is None:
+        data = b"" # hubregistratie heeft geen body
+    else:
+        data = json.dumps(body).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+
+    if token:
+        headers["Authorization"] = "Bearer " + token
+
+    req = urllib.request.Request(BASE_URL + path, data=data, headers=headers, method="POST")
+
+    try:
+        with urllib.request.urlopen(req, timeout=TIMEOUT) as response:
+            raw = response.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        raw = e.read().decode("utf-8", "replace")
+        try:
+            fout_data = json.loads(raw)
+            bericht = fout_data.get("error") or fout_data.get("auth") or f"MITM fout (HTTP {e.code})."
+        except (json.JSONDecodeError, AttributeError):
+            bericht = f"MITM fout (HTTP {e.code})."
+
+        if e.code == 429:
+            retry = e.headers.get("Retry-After", "60")
+            bericht = f"Te veel verzoeken. Probeer het over {retry} seconden opnieuw."
+
+        # echte client/auth fouten apart houden van een stukke server of verbinding
+        if 400 <= e.code < 500 and e.code != 429:
+            raise ValueError(bericht) from None
+        raise OSError(bericht) from None
+    except (urllib.error.URLError, http.client.HTTPException, OSError) as e:
+        raise OSError(f"MITM-server niet bereikbaar: {e}") from None
+
+    try:
+        result = json.loads(raw)
+    except json.JSONDecodeError:
+        raise OSError("MITM gaf geen geldige JSON terug. Raar maar waar.") from None
+
+    if not isinstance(result, dict):
+        raise OSError("MITM gaf een ongeldig antwoord terug.")
+
+    return result
+
+
+def login(username, password):
+    global user_token, token_expires
+
+    logout() # geen oude sessie laten hangen als de nieuwe login faalt
+    if not isinstance(username, str) or not isinstance(password, str) or not username or not password:
+        raise ValueError("Vul een gebruikersnaam en wachtwoord in.")
+    if len(username) > 255 or len(password) > 255:
+        raise ValueError("Gebruikersnaam en wachtwoord mogen maximaal 255 tekens zijn.")
+
+    result = post("/auth/login/user", {"username": username, "password": password})
+    token = result.get("token", "")
+
+    if not isinstance(token, str) or not USER_TOKEN_FORMAT.fullmatch(token):
+        raise OSError("MITM gaf geen geldig gebruikerstoken terug.")
+
+    user_token = token
+    token_expires = result.get("expires_at", "")
+    return result
+
+
+def register_hub(token=""):
+    token = token or user_token
+    if not isinstance(token, str) or not token:
+        raise ValueError("Log eerst in voordat je een hub registreert.")
+
+    result = post("/auth/login/hub", token=token)
+
+    hub_token = result.get("token", "")
+    if not result.get("gateway_id") or not isinstance(hub_token, str) or not HUB_TOKEN_FORMAT.fullmatch(hub_token):
+        raise OSError("MITM gaf geen geldige hubgegevens terug.")
+
+    return result
+
+
+def get_data(gateway_id, device_id, action="sensor.measurement", limit=50, token=""):
+    token = token or user_token
+    if not isinstance(token, str) or not token:
+        raise ValueError("Log eerst in voordat je data ophaalt.")
+    if action not in ("sensor.measurement", "sensor.alert"):
+        raise ValueError("Actie moet sensor.measurement of sensor.alert zijn.")
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+        raise ValueError("Limiet moet een getal tussen 1 en 100 zijn.")
+    if not isinstance(gateway_id, str) or not gateway_id.strip():
+        raise ValueError("Gateway ID is verplicht.")
+    # device_id is hier de naam zoals "pico-001", niet de database uuid
+    if not isinstance(device_id, str) or not device_id.strip() or len(device_id.strip()) > 128:
+        raise ValueError("Device ID is verplicht en mag maximaal 128 tekens zijn.")
+
+    body = {
+        "version": "1.0",
+        "action": action,
+        "gateway_id": gateway_id.strip(),
+        "device": {"id": device_id.strip()},
+        "limit": limit
+    }
+    result = post("/api/get-data", body, token)
+    key = "measurements" if action == "sensor.measurement" else "alerts"
+    if not isinstance(result.get(key), list):
+        raise OSError(f"MITM antwoord mist '{key}'.")
+    return result
+
+
+def provision_device(hub_token, device_id, sensors):
+    if not isinstance(hub_token, str) or not hub_token:
+        raise ValueError("Het hubtoken ontbreekt.")
+    if not isinstance(device_id, str) or not device_id.strip() or len(device_id.strip()) > 128:
+        raise ValueError("Device ID is leeg of langer dan 128 tekens.")
+    if not isinstance(sensors, dict):
+        raise ValueError("Sensors moeten een dictionary zijn.")
+
+    body = {"device": {"id": device_id.strip()}, "sensors": sensors}
+    result = post("/api/provision-device", body, hub_token)
+    if not result.get("device_id") or not isinstance(result.get("sensors"), dict):
+        raise OSError("MITM gaf geen geldige device-registratie terug.")
+    return result
+
+
+def logout():
+    global user_token, token_expires
+    user_token = ""
+    token_expires = ""
