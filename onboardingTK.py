@@ -14,6 +14,7 @@ thema_bestand = os.path.join(map_van_app, "azure.tcl")
 ico_bestand = os.path.join(map_van_app, "aegis.ico")
 dmz_afbeelding = os.path.join(map_van_app, "assets", "onboarding", "DMZ.png")
 pico_afbeelding = os.path.join(map_van_app, "assets", "onboarding", "PICO.png")
+deploy_afbeelding = os.path.join(map_van_app, "assets", "onboarding", "deploy_ok.gif") # van istmanagement.com, checkmark animatie
 
 dmz_bezig = False
 pico_bezig = False
@@ -68,6 +69,95 @@ def open_onboarding(parent=None, gebruikersnaam=""):
     pico_photo = laad_afbeelding(pico_afbeelding)
     root.dmz_photo = dmz_photo # anders ruimt tkinter de plaatjes op zodra open_onboarding klaar is
     root.pico_photo = pico_photo
+
+
+    def toon_deploy_succes():
+        oud = getattr(root, "deploy_venster", None)
+
+        if oud is not None and oud.winfo_exists():
+            oud.lift()
+            return
+
+        venster = tk.Toplevel(root)
+        venster.title("Deployment geslaagd")
+        venster.resizable(False, False)
+        venster.transient(root)
+        root.deploy_venster = venster
+
+        ttk.Label(venster, text="Deployment geslaagd", font=("Verdana", 16)).pack(pady=(18, 2))
+        ttk.Label(venster, text="De config is naar de DMZ gestuurd.").pack(pady=(0, 8))
+
+        def sluit():
+            root.deploy_venster = None
+
+            try:
+                venster.grab_release()
+            except tk.TclError:
+                pass
+
+            venster.destroy()
+
+
+        knop = ttk.Button(venster, text="Sluiten", command=sluit, style="TButton") # laat het azure ttk thema de knop tekenen
+
+        beeld = ttk.Label(venster)
+        beeld.pack()
+
+        frames = []
+
+        try:
+            gif = Image.open(deploy_afbeelding)
+
+            for i in range(getattr(gif, "n_frames", 1)):
+                gif.seek(i)
+                frame = gif.convert("RGBA")
+                frame.thumbnail((280, 280), Image.Resampling.LANCZOS)
+                frames.append((ImageTk.PhotoImage(frame), gif.info.get("duration", 60)))
+        except (OSError, ValueError) as e:
+            ttk.Label(venster, text="animatie laden mislukte: " + str(e)).pack(pady=40)
+
+
+        def toon_knop():
+            if not venster.winfo_exists():
+                return
+
+            knop.pack(side="bottom", fill="x", padx=80, pady=(4, 18))
+            knop.focus_set()
+
+
+        def toon_frame(index):
+            if not venster.winfo_exists():
+                return
+
+            frame, duur = frames[index]
+            beeld.configure(image=frame)
+            beeld.image = frame # tkinter ruimt t plaatje anders op
+
+            if index == len(frames) - 1:
+                venster.after(250, toon_knop) # laatste frame blijft staan
+            else:
+                venster.after(max(20, duur), lambda: toon_frame(index + 1))
+
+
+        breedte, hoogte = 400, 450
+        x = root.winfo_rootx() + (root.winfo_width() - breedte) // 2
+        y = root.winfo_rooty() + (root.winfo_height() - hoogte) // 2
+
+        venster.geometry(f"{breedte}x{hoogte}+{max(x, 0)}+{max(y, 0)}")
+        venster.protocol("WM_DELETE_WINDOW", sluit)
+        venster.bind("<Escape>", lambda event: sluit())
+        venster.update_idletasks()
+
+        try:
+            venster.grab_set()
+        except tk.TclError:
+            pass
+
+        if frames:
+            toon_frame(0)
+        else:
+            toon_knop()
+
 
     start_frame = ttk.Frame(root)
     login_frame = ttk.Frame(root)
@@ -408,6 +498,7 @@ def open_onboarding(parent=None, gebruikersnaam=""):
                     dmz_status.configure(text="config via bluetooth verstuurd (" + apparaat + "). De DMZ herstart zelf.")
 
                 werk_dmz_knoppen_bij()
+                toon_deploy_succes()
             elif soort == "verstuur_fout":
                 dmz_bezig = False
                 dmz_status.configure(text="config sturen mislukt: " + data)
