@@ -16,10 +16,11 @@ DMZ_SETUP_PORT = 5005
 DMZ_BLE_NAAM = "DMZ_setup_ble"
 NETWERK_TIMEOUT = 3
 
-# de pico firmware stuurt alleen pir en ldr, dus die zetten we vast
+# de pico firmware stuurt pir, ldr en button, dus die zetten we vast
 SENSOREN = (
     {"sensor": "pir", "type": "motion", "unit": "bool"},
     {"sensor": "ldr", "type": "light", "unit": "raw"},
+    {"sensor": "button", "type": "button", "unit": "bool"},
 )
 
 

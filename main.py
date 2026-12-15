@@ -10,7 +10,6 @@ import onboardingTK
 # Maak het venster en zet het Azure light-thema aan.
 root = tk.Tk()
 root.title("AEGIS Desktop")
-root.geometry("800x600")
 
 map_van_app = os.path.dirname(os.path.abspath(__file__))
 thema_bestand = os.path.join(map_van_app, "azure.tcl")
@@ -146,12 +145,34 @@ def inloggen():
 
     threading.Thread(target=login_uitvoeren, daemon=True).start() # anders bevriest het venster tijdens de request
 
+def vergroot_voor_dashboard():
+    # Het dashboard heeft meer ruimte nodig dan het inlogscherm,
+    # anders vallen de knoppen onderaan buiten beeld.
+    root.update_idletasks()
+
+    scherm_breedte = root.winfo_screenwidth()
+    scherm_hoogte = root.winfo_screenheight()
+
+    breedte = max(1000, dashboard_frame.winfo_reqwidth() + 100)
+    hoogte = max(760, dashboard_frame.winfo_reqheight() + 100)
+
+    # Nooit groter dan het scherm.
+    breedte = min(breedte, scherm_breedte - 80)
+    hoogte = min(hoogte, scherm_hoogte - 80)
+
+    x = max((scherm_breedte - breedte) // 2, 0)
+    y = max((scherm_hoogte - hoogte) // 2, 0)
+
+    root.geometry(f"{breedte}x{hoogte}+{x}+{y}")
+    root.minsize(breedte, hoogte)
+
 def login_gelukt():
     loginbutton.config(state="normal")
     foutmelding.config(text="")
     log_gebeurtenis("Gebruiker ingelogd")
     login_frame.pack_forget()
     dashboard_frame.pack(fill="both", expand=True, padx=25, pady=25)
+    vergroot_voor_dashboard()
 
 def login_mislukt(bericht, wis_gebruiker):
     loginbutton.config(state="normal")
@@ -421,6 +442,17 @@ reg_knop.pack(fill="x", pady=(10, 5))
 
 terug_knop = ttk.Button(registratie_frame, text="Terug naar inloggen", command=toon_login)
 terug_knop.pack(fill="x")
+
+# Het inlogscherm heeft lang niet zoveel ruimte nodig als het dashboard.
+root.update_idletasks()
+
+login_breedte = max(login_frame.winfo_reqwidth(), registratie_frame.winfo_reqwidth()) + 40
+login_hoogte = max(login_frame.winfo_reqheight(), registratie_frame.winfo_reqheight()) + 40
+
+login_x = max((root.winfo_screenwidth() - login_breedte) // 2, 0)
+login_y = max((root.winfo_screenheight() - login_hoogte) // 2, 0)
+
+root.geometry(f"{login_breedte}x{login_hoogte}+{login_x}+{login_y}")
 
 # Dashboard: dit frame wordt pas zichtbaar na het inloggen.
 dashboard_frame = ttk.Frame(root)
