@@ -24,7 +24,7 @@ Log in met een account dat op de MITM-server bestaat. De app gebruikt standaard 
 
 ## Onboarding
 
-Log in met je MITM-account en klik op **Onboarding**. Je kunt daar ook een account aanmaken met een activatiecode. Ga naar **DMZ HUB** en registreer de hub: de app zoekt de DMZ automatisch op het netwerk en stuurt de config direct naar de pi. Ziet hij geen DMZ, gebruik dan **Zoek via bluetooth** onderaan het scherm. De DMZ neemt de mqtt-gegevens van de pi over en herstart de bridge zelf. Als de config verstuurd is, zie je een korte animatie met daarna een **Sluiten**-knop. Daarna stuur je via **PICO SENSOR** de wifi naar de pico. Onboarding kan ook los worden gestart met `python onboardingTK.py`; dan log je daar zelf in.
+Log in met je MITM-account en klik op **Onboarding**. Je kunt daar ook een account aanmaken met een activatiecode. Kies daarna **DMZ hub** of **Pico sensor**. Bij de hub doorloop je de schermen voor plek en naam, daarna start je het zoeken. De app registreert de hub, provisiont de pico en zoekt de DMZ op het netwerk. Klik op **Hub instellen** om de config te sturen; is de DMZ niet gevonden, dan kun je opnieuw zoeken of de config via bluetooth sturen. De DMZ neemt de mqtt-gegevens van de pi over en herstart de bridge zelf. Als de config verstuurd is, zie je een korte animatie met daarna een **Sluiten**-knop. Bij de pico vul je wifi en sensornaam in en start je de bluetooth-verbinding; daarna zie je het ip-adres van de pico. Onboarding kan ook los worden gestart met `python onboardingTK.py`; dan log je daar zelf in.
 
 De DMZ moet `nus-server[linux]` hebben draaien (zie `../DMZ/README.md`); de app gebruikt `nus-client-plus` voor bluetooth.
 
