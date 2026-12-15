@@ -147,6 +147,32 @@ def get_data(gateway_id, device_id, action="sensor.measurement", limit=50, token
         raise OSError(f"MITM antwoord mist '{key}'.")
     return result
 
+def get_inventory(token=""):
+    token = token or user_token
+    headers = {"Accept": "application/json","User-Agent": "5BUS-TKinter/1.0","Authorization": "Bearer " + token}
+    try:
+        response = requests.get(BASE_URL + "/api/inventory",headers=headers, timeout=TIMEOUT)
+    except requests.RequestException as e:
+        raise OSError(f"MITM-server niet bereikbaar: {e}") from None
+    if not response.ok:
+        try:
+            fout_data = response.json()
+            bericht = fout_data.get("error", "Onbekende MITM fout.")
+        except (requests.exceptions.JSONDecodeError, AttributeError):
+            bericht = f"MITM fout (HTTP {response.status_code})."
+        if 400 <= response.status_code < 500:
+            raise ValueError(bericht) from None
+        raise OSError(bericht) from None
+    try:
+        result = response.json()
+    except requests.exceptions.JSONDecodeError:
+        raise OSError("MITM gaf geen geldige JSON terug.") from None
+    if not isinstance(result, dict):
+        raise OSError("MITM gaf een ongeldig antwoord terug.")
+    if not isinstance(result.get("gateways"), list):
+        raise OSError("MITM antwoord mist de gateways.")
+    return result
+
 
 def provision_device(hub_token, device_id, sensors):
     if not isinstance(hub_token, str) or not hub_token:
