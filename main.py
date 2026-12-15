@@ -296,6 +296,73 @@ def systeem_wijzigen():
         activatebutton.config(text="Deactiveer systeem")
         log_gebeurtenis("Systeem geactiveerd")
 
+def lijst_van(gegevens):
+    if isinstance(gegevens, list):
+        return gegevens
+    if isinstance(gegevens, dict):
+        return list(gegevens.values())
+    return []
+
+def toon_sensoren(data):
+    sensorenlijst.delete(*sensorenlijst.get_children())
+    totaal = 0
+    actief = 0
+    for gateway in data["gateways"]:
+        gateway_naam = gateway.get("gateway_id", "Onbekende hub")
+        hub_item = sensorenlijst.insert(
+            "","end",text=gateway_naam,values=("", "Hub"))
+        apparaten = lijst_van(gateway.get("devices", []))
+        for apparaat in apparaten:
+            apparaat_naam = apparaat.get("name") or apparaat.get("id", "Onbekend apparaat")
+            apparaat_item = sensorenlijst.insert(
+                hub_item,
+                "end",
+                text=apparaat_naam,
+                values=("", "Apparaat"))
+            sensoren = lijst_van(apparaat.get("sensors", []))
+            for sensor in sensoren:
+                totaal += 1
+                sensor_naam = (
+                    sensor.get("name")
+                    or sensor.get("sensor")
+                    or sensor.get("type")
+                    or "Onbekende sensor")
+                if sensor.get("is_active") is True:
+                    status = "Actief"
+                    actief += 1
+                elif sensor.get("is_active") is False:
+                    status = "Inactief"
+                else:
+                    status = "Onbekend"
+                sensorenlijst.insert(apparaat_item,"end",text=sensor_naam,values=(apparaat_naam, status))
+    totaallabel.config(text=f"Totaal sensoren: {totaal}")
+    actieflabel.config(text=f"Actieve sensoren: {actief}")
+
+def haal_sensoren_op():
+    vernieuwbutton.config(state="disabled")
+    sensor_fout.config(text="Sensoren ophalen...")
+    def ophalen():
+        try:
+            data = mitm.get_inventory()
+        except (OSError, ValueError) as e:
+            bericht = str(e)
+            root.after(0, lambda bericht=bericht: sensoren_mislukt(bericht))
+        else:
+            root.after(0, lambda data=data: sensoren_gelukt(data))
+    threading.Thread(target=ophalen, daemon=True).start()
+
+def sensoren_gelukt(data):
+    vernieuwbutton.config(state="normal")
+    sensor_fout.config(text="")
+    try:
+        toon_sensoren(data)
+    except (AttributeError, TypeError, KeyError) as e:
+        sensor_fout.config(text=f"Ongeldige sensorgegevens: {e}")
+
+def sensoren_mislukt(bericht):
+    vernieuwbutton.config(state="normal")
+    sensor_fout.config(text=bericht)
+
 def open_deur():
     if systeem_actief:
         deurstatus.config(text="Status: open", foreground="red")
