@@ -452,6 +452,40 @@ activelabel.pack(pady=10)
 activatebutton = ttk.Button(dashboard_frame, text="Activeer systeem", command=systeem_wijzigen, style="Accent.TButton")
 activatebutton.pack(pady=(0, 20))
 
+# Sensoroverzicht
+sensorframe = ttk.LabelFrame(dashboard_frame, text="Sensoroverzicht", padding=10)
+sensorframe.pack(fill="both", expand=True, pady=10)
+
+totaallabel = ttk.Label(sensorframe, text="Totaal sensoren: 0")
+totaallabel.pack(anchor="w")
+
+actieflabel = ttk.Label(sensorframe, text="Actieve sensoren: 0")
+actieflabel.pack(anchor="w", pady=(0, 8))
+
+sensorlijst = ttk.Frame(sensorframe)
+sensorlijst.pack(fill="both", expand=True)
+
+sensorenlijst = ttk.Treeview(sensorlijst,columns=("apparaat", "status"),show="tree headings",height=5)
+sensorenlijst.heading("#0", text="Sensor")
+sensorenlijst.heading("apparaat", text="Apparaat")
+sensorenlijst.heading("status", text="Status")
+
+sensorenlijst.column("#0", width=150)
+sensorenlijst.column("apparaat", width=130)
+sensorenlijst.column("status", width=100)
+
+sensorenlijst.pack(side="left", fill="both", expand=True)
+
+sensor_scroll = ttk.Scrollbar(sensorlijst,orient="vertical",command=sensorenlijst.yview)
+sensor_scroll.pack(side="right", fill="y")
+
+sensorenlijst.configure(yscrollcommand=sensor_scroll.set)
+
+sensor_fout = ttk.Label(sensorframe, text="", foreground="red")
+sensor_fout.pack(anchor="w", pady=5)
+
+vernieuwbutton = ttk.Button(sensorframe,text="Sensoren vernieuwen",command=haal_sensoren_op)
+vernieuwbutton.pack(pady=5)
 
 knoppen = ttk.Frame(dashboard_frame)
 knoppen.pack(pady=20)
