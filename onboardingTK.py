@@ -8,6 +8,7 @@ open_onboarding(root, gebruikersnaam); los starten kan met python onboardingTK.p
 
 import os
 import queue
+import sys
 import threading
 import tkinter as tk
 from tkinter import ttk, messagebox
@@ -16,7 +17,10 @@ from PIL import Image, ImageTk
 
 from drivers import mitm, onboarding
 
-MAP_VAN_APP = os.path.dirname(os.path.abspath(__file__))
+if getattr(sys, "frozen", False): # pyinstaller eenfile
+    MAP_VAN_APP = sys._MEIPASS
+else:
+    MAP_VAN_APP = os.path.dirname(os.path.abspath(__file__))
 THEMA_BESTAND = os.path.join(MAP_VAN_APP, "azure.tcl")
 ICO_BESTAND = os.path.join(MAP_VAN_APP, "aegis.ico")
 DMZ_AFBEELDING = os.path.join(MAP_VAN_APP, "assets", "onboarding", "DMZ.png")

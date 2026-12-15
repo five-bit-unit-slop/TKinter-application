@@ -16,6 +16,16 @@ Een vereenvoudigde versie van de Smart Security Tkinter-app met het Azure light-
 
    Gebruik zo nodig `python3 main.py`. Een grafische desktopomgeving is vereist. Installeer eerst de pakketten met `pip install -r requirements.txt`.
 
+## Windows exe
+
+Een kant-en-klare `AEGIS-Desktop.exe` staat bij de releases op GitHub. Zelf bouwen kan met PyInstaller:
+
+```bash
+pyinstaller --onefile --windowed --name AEGIS-Desktop --icon aegis.ico --add-data "azure.tcl;." --add-data "aegis.ico;." --add-data "theme;theme" --add-data "assets;assets" --collect-all nus_client --collect-all simplepyble main.py
+```
+
+Het logboek (`logboek.json`) komt naast de exe te staan, zodat het blijft bewaard als je de exe opnieuw start.
+
 ## Gebruik
 
 Log in met een account dat op de MITM-server bestaat. De app gebruikt standaard `https://mitm-server.5bus.workers.dev`; zet de omgevingsvariabele `MITM_BASE_URL` om een andere server te gebruiken. Activeer het systeem om een opening van de deur, achterdeur of het achterraam te simuleren. Een gesimuleerde opening blijft open, zoals in het oorspronkelijke prototype.

@@ -1,7 +1,7 @@
 # ballz
 import tkinter as tk
 from tkinter import ttk, messagebox
-import json, os, threading
+import json, os, sys, threading
 from datetime import datetime
 
 from drivers import mitm
@@ -11,9 +11,13 @@ import onboardingTK
 root = tk.Tk()
 root.title("AEGIS Desktop")
 
-map_van_app = os.path.dirname(os.path.abspath(__file__))
+if getattr(sys, "frozen", False): # pyinstaller eenfile, logboek naast de exe zodat het blijft staan
+    map_van_app = sys._MEIPASS
+    logboek_bestand = os.path.join(os.path.dirname(sys.executable), "logboek.json")
+else:
+    map_van_app = os.path.dirname(os.path.abspath(__file__))
+    logboek_bestand = os.path.join(map_van_app, "logboek.json")
 thema_bestand = os.path.join(map_van_app, "azure.tcl")
-logboek_bestand = os.path.join(map_van_app, "logboek.json")
 ico_bestand = os.path.join(map_van_app, "aegis.ico")
 root.tk.call("source", thema_bestand)
 root.tk.call("set_theme", "light")
