@@ -29,6 +29,8 @@ if os.name == "nt":
 systeem_actief = False
 huidige_gebruiker = ""
 onboarding_venster = None
+sensor_info = {}
+
 
 def log_gebeurtenis(bericht):
 
@@ -389,6 +391,54 @@ def sensoren_mislukt(bericht):
     vernieuwbutton.config(state="normal")
     sensor_fout.config(text=bericht)
 
+def toon_sensor_data():
+    geselecteerd = sensorenlijst.selection()
+    if not geselecteerd:
+        messagebox.showwarning("Geen sensor geselecteerd",
+            "Selecteer eerst een sensor.")
+        return
+
+    gegevens = sensor_info.get(geselecteerd[0])
+    if not gegevens:
+        messagebox.showerror("Fout", "Sensorgegevens niet gevonden.")
+        return
+
+    gateway_id = gegevens["gateway_id"]
+    device_id = gegevens["device_id"]
+    sensor_naam = gegevens["sensor_naam"]
+    datavenster = tk.Toplevel(root)
+    datavenster.title("Sensordata")
+    datavenster.geometry("600x400")
+    ttk.Label(datavenster, text=f"Metingen van {sensor_naam}",
+        font=("Arial", 16, "bold")).pack(pady=10)
+    datatekst = tk.Text(datavenster, width=70, height=18)
+    datatekst.pack(padx=10, pady=10, fill="both", expand=True)
+    datatekst.insert(tk.END, "Metingen ophalen...")
+    datatekst.config(state="disabled")
+
+    def data_ophalen():
+        try:
+            resultaat = mitm.get_data(gateway_id, device_id, limit=100)
+            metingen = resultaat["measurements"]
+            root.after(0, lambda: data_laten_zien(
+                datatekst, metingen, sensor_naam))
+        except (OSError, ValueError, KeyError) as e:
+            bericht = str(e)
+            root.after(0, lambda: messagebox.showerror(
+                "Fout bij ophalen", bericht, parent=datavenster))
+    threading.Thread(target=data_ophalen, daemon=True).start()
+
+def data_laten_zien(datatekst, metingen, sensor_naam):
+    datatekst.config(state="normal")
+    datatekst.delete("1.0", tk.END)
+    aantal = 0
+    for meting in metingen:
+        if meting.get("sensor") == sensor_naam or not meting.get("sensor"):
+            datatekst.insert(tk.END, f"{json.dumps(meting, indent=4, ensure_ascii=False)}\n\n")
+            aantal += 1
+    if aantal == 0:
+        datatekst.insert(tk.END, "Er zijn geen metingen gevonden voor deze sensor.")
+    datatekst.config(state="disabled")
 
 # Inlogscherm
 login_frame = ttk.Frame(root, padding=25)
@@ -489,6 +539,11 @@ activelabel.pack(pady=10)
 activatebutton = ttk.Button(dashboard_frame, text="Activeer systeem", command=systeem_wijzigen, style="Accent.TButton")
 activatebutton.pack(pady=(0, 20))
 
+sensor_knoppen = ttk.Frame(sensorframe)
+sensor_knoppen.pack(fill="x", pady=5)
+
+ttk.Button(sensor_knoppen,text="Sensordata bekijken",command=toon_sensor_data).pack(side="left", padx=5)
+
 # Sensoroverzicht
 sensorframe = ttk.LabelFrame(dashboard_frame, text="Sensoroverzicht", padding=10)
 sensorframe.pack(fill="both", expand=True, pady=10)
@@ -521,17 +576,13 @@ sensorenlijst.configure(yscrollcommand=sensor_scroll.set)
 sensor_fout = ttk.Label(sensorframe, text="", foreground="red")
 sensor_fout.pack(anchor="w", pady=5)
 
+sensor_knoppen = ttk.Frame(sensorframe)
+sensor_knoppen.pack(fill="x", pady=5)
+
+ttk.Button(sensor_knoppen,text="Sensordata bekijken",command=toon_sensor_data).pack(side="left", padx=5)
+
 vernieuwbutton = ttk.Button(sensorframe,text="Sensoren vernieuwen",command=haal_sensoren_op)
 vernieuwbutton.pack(pady=5)
-
-knoppen = ttk.Frame(dashboard_frame)
-knoppen.pack(pady=20)
-
-onboardingbutton = ttk.Button(knoppen, text="Onboarding", command=toon_onboarding, style="Accent.TButton")
-onboardingbutton.pack(side="left", padx=(0, 8))
-
-logboekbutton = ttk.Button(knoppen, text="Bekijk gebeurtenissenlogboek", command=toon_logboek)
-logboekbutton.pack(side="left")
 
 root.protocol("WM_DELETE_WINDOW", sluit_desktop)
 root.mainloop()
