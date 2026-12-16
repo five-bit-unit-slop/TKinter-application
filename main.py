@@ -530,14 +530,16 @@ def data_laten_zien(venster, metingenlijst, statuslabel, verversknop, metingen, 
             aantal += 1
     if aantal == 0:
         statuslabel.config(text="Er zijn geen metingen gevonden voor deze sensor.")
+    elif aantal == 1:
+        statuslabel.config(text="1 meting gevonden (nieuwste eerst)")
     else:
-        statuslabel.config(text=f"{aantal} metingen gevonden, nieuwste bovenaan")
+        statuslabel.config(text=f"{aantal} metingen gevonden (nieuwste eerst)")
 
 def data_mislukt(venster, statuslabel, verversknop, bericht):
     if not venster.winfo_exists():
         return
     verversknop.config(state="normal")
-    statuslabel.config(text="Ophalen mislukt.")
+    statuslabel.config(text="Ophalen van metingen mislukt.")
     messagebox.showerror("Fout bij ophalen", bericht, parent=venster)
 
 def schakel_sensor_uit_knop():
