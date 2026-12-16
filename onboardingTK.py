@@ -10,7 +10,7 @@ from tkinter import ttk, messagebox
 
 from PIL import Image, ImageTk
 
-from drivers import mitm, onboarding
+from drivers import mitm, namen, onboarding
 
 #vars
 if getattr(sys, "frozen", False): #pyinstaller eenfile
@@ -25,6 +25,8 @@ deploy_afbeelding = os.path.join(map_van_app, "assets", "onboarding", "deploy_ok
 
 token_kwijt = "De hub is aangemaakt, maar de config is nog niet naar de DMZ gestuurd.\nHet hubtoken kan je daarna niet meer terughalen. Toch doorgaan?"
 pico_ble_naam = "PICO_setup_ble" #zo adverteert de pico in setup mode
+hub_naam = "DMZ hub" #lokale weergavenaam, de server kent alleen gateway_id
+sensor_naam = "AEGIS Pico" #zo heet de sensor in AEGIS, de hub setup maakt hem meteen mee aan
 hub_stappen = ["Hub aanmaken", "Hub zoeken", "Instellingen sturen"]
 pico_stappen = ["Pico zoeken", "Wifi sturen"]
 
@@ -35,7 +37,7 @@ groen = "#2e9e6b"
 font_kicker = ("Segoe UI", 8, "bold")
 font_titel = ("Segoe UI", 18, "bold")
 font_stap = ("Segoe UI", 11)
-tekens = {"wacht": "○", "bezig": "●", "ok": "✓", "fout": "✗"}
+tekens = {"wacht": "[ ]", "bezig": "[>]", "ok": "[v]", "fout": "[x]"}
 kleuren = {"wacht": grijs, "bezig": accent, "ok": groen, "fout": rood}
 
 win = None
@@ -45,7 +47,8 @@ berichten = queue.Queue() #threads praten hier in, de poll haalt eruit
 ingelogd_als = ""
 
 #tk variabelen, worden in open_onboarding gemaakt want ze hebben een venster nodig
-naam_var = None
+hub_naam_var = None
+sensor_naam_var = None
 wifi_ssid = None
 wifi_wachtwoord = None
 toon_var = None
@@ -190,13 +193,13 @@ def inloggen():
 #start: hub of pico
 def scherm_start():
     f = nieuw_scherm()
-    kop(f, "AEGIS onboarding" + (" · " + ingelogd_als if ingelogd_als else ""), "Wat wil je koppelen?")
+    kop(f, "AEGIS onboarding" + (" - " + ingelogd_als if ingelogd_als else ""), "Wat wil je koppelen?")
     rij = ttk.Frame(f)
     rij.pack(fill="x", pady=(18, 0))
     rij.columnconfigure(0, weight=1, uniform="keuze")
     rij.columnconfigure(1, weight=1, uniform="keuze")
-    ttk.Button(rij, text="DMZ hub\nde slimme doos", image=dmz_foto or "", compound="top", command=kies_hub).grid(row=0, column=0, sticky="nsew", padx=(0, 6))
-    ttk.Button(rij, text="Pico sensor\nde sensor zelf", image=pico_foto or "", compound="top", command=kies_pico).grid(row=0, column=1, sticky="nsew", padx=(6, 0))
+    ttk.Button(rij, text="DMZ hub\nverzamelt de sensordata", image=dmz_foto or "", compound="top", command=kies_hub).grid(row=0, column=0, sticky="nsew", padx=(0, 6))
+    ttk.Button(rij, text="Pico sensor\nmeet beweging en licht", image=pico_foto or "", compound="top", command=kies_pico).grid(row=0, column=1, sticky="nsew", padx=(6, 0))
 
 def kies_hub():
     reset_hub()
@@ -211,35 +214,37 @@ def kies_pico():
 def scherm_hub():
     f = nieuw_scherm()
     kop(f, "DMZ hub", "Hub koppelen", "De rest gaat vanzelf.")
-    entry = veld(f, "Naam van je sensor", naam_var)
-    entry.bind("<Return>", lambda e: hub_starten())
+    hub_entry = veld(f, "Naam van de hub", hub_naam_var)
+    sensor_entry = veld(f, "Naam van de Pico", sensor_naam_var)
+    sensor_entry.bind("<Return>", lambda e: hub_starten())
+    hub_entry.bind("<Return>", lambda e: sensor_entry.focus_set())
     groot_knop(f, "Start", hub_starten)
     terug_knop(f, scherm_start)
-    entry.focus_set()
-    entry.select_range(0, "end")
+    hub_entry.focus_set()
+    hub_entry.select_range(0, "end")
 
 def hub_starten():
     if not mitm.user_token: #token komt uit de login van main.py of dit venster
         messagebox.showwarning("login", "log eerst in", parent=win)
         scherm_login()
         return
-    if not naam_var.get().strip():
-        messagebox.showwarning("mis", "geef je sensor een naam", parent=win)
-        return
+    hub_naam_var.set(hub_naam_var.get().strip() or hub_naam)
+    sensor_naam_var.set(sensor_naam_var.get().strip() or sensor_naam)
     hub_opnieuw()
 
 def hub_opnieuw(): #ook voor de opnieuw knop, hub en config blijven bewaard
     global hub_bezig
     hub_bezig = True
     scherm_bezig("DMZ hub", "Hub koppelen", hub_stappen)
-    threading.Thread(target=hub_werk, args=(naam_var.get().strip(),), daemon=True).start()
+    threading.Thread(target=hub_werk, args=(sensor_naam_var.get(), hub_naam_var.get()), daemon=True).start()
 
-def hub_werk(naam):
+def hub_werk(naam, gekozen_hub_naam):
     global hub, config, provision_klaar
     try:
         berichten.put(("stap", 0, "bezig"))
         if hub is None: #maar 1 keer registreren, anders heb je straks 2 hubs
             hub = mitm.register_hub()
+            namen.bewaar_hub(hub["gateway_id"], gekozen_hub_naam)
         if config is None:
             config = onboarding.maak_dmz_config(hub["token"], naam) #mqtt gegevens van de pi blijven daar, de dmz vult ze zelf aan
         if not provision_klaar:
@@ -467,7 +472,7 @@ def sluiten():
 
 #main
 def open_onboarding(parent=None, gebruikersnaam=""):
-    global win, frame, ingelogd_als, naam_var, wifi_ssid, wifi_wachtwoord, toon_var, mitm_gebruiker, mitm_wachtwoord, dmz_foto, pico_foto, pico_bezig, login_bezig
+    global win, frame, ingelogd_als, hub_naam_var, sensor_naam_var, wifi_ssid, wifi_wachtwoord, toon_var, mitm_gebruiker, mitm_wachtwoord, dmz_foto, pico_foto, pico_bezig, login_bezig
     win = tk.Tk() if parent is None else tk.Toplevel(parent)
     win.withdraw()
     frame = None
@@ -481,7 +486,8 @@ def open_onboarding(parent=None, gebruikersnaam=""):
         except tk.TclError:
             pass #icoon kapot, kan me niks schelen
 
-    naam_var = tk.StringVar(value="Sensor 1")
+    hub_naam_var = tk.StringVar(value=hub_naam)
+    sensor_naam_var = tk.StringVar(value=sensor_naam)
     wifi_ssid = tk.StringVar()
     wifi_wachtwoord = tk.StringVar()
     toon_var = tk.BooleanVar(value=False)

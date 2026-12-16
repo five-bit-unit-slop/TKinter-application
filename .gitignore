@@ -2,6 +2,7 @@
 __pycache__
 config.json
 config.nieuw.json
+namen.json
 build/
 dist/
 *.spec

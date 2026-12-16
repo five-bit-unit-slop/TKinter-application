@@ -1,11 +1,19 @@
 # backend voor Midas z'n onboarding schermen, geen tkinter troep hier
 import json
+import os
 import re
 import select
 import socket
+import sys
 import time
 
 from drivers import mitm
+
+# in een windowed build zijn stdout en stderr None, nus_client schrijft daar tijdens het scannen
+if sys.stdout is None:
+    sys.stdout = open(os.devnull, "w")
+if sys.stderr is None:
+    sys.stderr = open(os.devnull, "w")
 
 SCAN_TIMEOUT = 12 # pico adverteert 5 min in setup mode
 WACHT_TIMEOUT = 45

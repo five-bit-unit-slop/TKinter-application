@@ -4,7 +4,7 @@ from tkinter import ttk, messagebox
 import json, os, sys, threading
 from datetime import datetime
 
-from drivers import mitm
+from drivers import mitm, namen
 import onboardingTK
 
 # Maak het venster en zet het Azure light-thema aan.
@@ -333,7 +333,8 @@ def toon_sensoren(data):
     totaal = 0
     actief = 0
     for gateway in data["gateways"]:
-        gateway_naam = gateway.get("gateway_id", "Onbekende hub")
+        gateway_id = gateway.get("gateway_id", "")
+        gateway_naam = namen.hub_naam(gateway_id) or gateway_id or "Onbekende hub"
         hub_item = sensorenlijst.insert(
             "","end",text=gateway_naam,values=("", "Hub"))
         apparaten = lijst_van(gateway.get("devices", []))
