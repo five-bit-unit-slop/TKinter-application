@@ -43,6 +43,7 @@ config = None
 provision_klaar = False
 hub_verzonden = False
 pico_gekoppeld = False
+dmz_broker = None #ip + mqtt-login van de dmz, gaat straks via ble naar de pico
 
 #losse pico flow
 pico_hubs = [] #gateways van de gebruiker
@@ -189,7 +190,7 @@ def status_zet(tekst):
         status_label.configure(text=tekst)
 
 def hub_werk(naam, gekozen_hub_naam, ssid, wachtwoord):
-    global hub, config, provision_klaar, hub_verzonden
+    global hub, config, provision_klaar, hub_verzonden, dmz_broker
     try:
         if hub is None: #maar 1 keer registreren, anders heb je straks 2 hubs
             hub = mitm.register_hub()
@@ -206,6 +207,7 @@ def hub_werk(naam, gekozen_hub_naam, ssid, wachtwoord):
             except OSError: #netwerk zoeken lukt niet, bluetooth dan maar
                 pass
             if dmz:
+                dmz_broker = dmz.get("broker") #de app weet waar de dmz is, dat geven we straks aan de pico
                 try:
                     onboarding.stuur_dmz_config(dmz, config)
                 except OSError:
@@ -213,8 +215,15 @@ def hub_werk(naam, gekozen_hub_naam, ssid, wachtwoord):
             else:
                 onboarding.stuur_dmz_config_ble(config) #niet gevonden op het netwerk, dus bluetooth
             hub_verzonden = True
-        win.after(0, status_zet, "Pico koppelen: wifi-gegevens via bluetooth sturen. Dit kan een paar seconden duren.")
-        ip = onboarding.onboard_pico(pico_ble_naam, ssid, wachtwoord)
+        elif dmz_broker is None: #nog geen broker bekend, misschien is de dmz er inmiddels wel
+            try:
+                dmz = onboarding.zoek_dmz_netwerk()
+            except OSError:
+                dmz = None
+            if dmz:
+                dmz_broker = dmz.get("broker")
+        win.after(0, status_zet, "Pico koppelen: wifi- en dmz-gegevens via bluetooth sturen. Dit kan een paar seconden duren.")
+        ip = onboarding.onboard_pico(pico_ble_naam, ssid, wachtwoord, broker=dmz_broker)
         win.after(0, hub_klaar, ip)
     except Exception as e: #alles vangen, anders staat het balkje eeuwig te draaien
         win.after(0, hub_fout, str(e))
@@ -329,7 +338,7 @@ def pico_starten(): #ook voor de opnieuw knop
         if gekozen_hub and any(device.get("name") == sensor_naam_var.get() for device in gekozen_hub.get("devices", []) if isinstance(device, dict)):
             pico_geregistreerd = True
     bezig = True
-    scherm_bezig("Pico sensor", "Pico koppelen", "Pico registreren op MITM en de wifi-gegevens via bluetooth sturen. Dit kan een paar seconden duren.")
+    scherm_bezig("Pico sensor", "Pico koppelen", "Pico registreren op MITM en de wifi- en dmz-gegevens via bluetooth sturen. Dit kan een paar seconden duren.")
     threading.Thread(target=pico_werk, args=(mitm.user_token, sensor_naam_var.get(), pico_gateway, wifi_ssid.get(), wifi_wachtwoord.get()), daemon=True).start()
 
 def pico_werk(token, naam, gateway_id, ssid, wachtwoord):
@@ -338,7 +347,14 @@ def pico_werk(token, naam, gateway_id, ssid, wachtwoord):
         if not pico_geregistreerd: #retry niet nog een keer registreren
             onboarding.provision_pico(token, naam, gateway_id)
             pico_geregistreerd = True
-        ip = onboarding.onboard_pico(pico_ble_naam, ssid, wachtwoord)
+        broker = None
+        try:
+            dmz = onboarding.zoek_dmz_netwerk() #de app zoekt de dmz, de broker-login gaat via ble naar de pico
+        except OSError:
+            dmz = None
+        if dmz:
+            broker = dmz.get("broker")
+        ip = onboarding.onboard_pico(pico_ble_naam, ssid, wachtwoord, broker=broker)
         win.after(0, pico_klaar, ip)
     except Exception as e: #zelfde als bij de hub, alles vangen
         win.after(0, pico_fout, str(e))
@@ -403,12 +419,13 @@ def klaar_klik():
 
 #resetten en sluiten
 def reset_hub():
-    global hub, config, provision_klaar, hub_verzonden, pico_gekoppeld
+    global hub, config, provision_klaar, hub_verzonden, pico_gekoppeld, dmz_broker
     hub = None
     config = None
     provision_klaar = False
     hub_verzonden = False
     pico_gekoppeld = False
+    dmz_broker = None
 
 def reset_pico():
     global pico_gateway, pico_geregistreerd, pico_gekoppeld

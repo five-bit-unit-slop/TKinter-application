@@ -20,8 +20,10 @@ WACHT_TIMEOUT = 45
 HUB_TOKEN_FORMAT = re.compile(r"5bus_h_[0-9a-f]{64}")
 
 DMZ_SETUP_MAGIC = b"DMZ_SETUP_V1"
+DMZ_DISCOVER_MAGIC = b"DMZ_DISCOVER_V1"
 DMZ_SETUP_PORT = 5005
 DMZ_BLE_NAAM = "DMZ_setup_ble"
+MQTT_PORT = 1883
 NETWERK_TIMEOUT = 3
 
 # de pico firmware stuurt pir, ldr en button, dus die zetten we vast
@@ -146,6 +148,8 @@ def zoek_dmz_netwerk(timeout=NETWERK_TIMEOUT):
     verstuurd = False
     volgende = 0
     alle_sockets = [sock for sock, _ in sockets]
+    dmz = None
+    broker = None
 
     try:
         while time.time() < deadline:
@@ -153,11 +157,12 @@ def zoek_dmz_netwerk(timeout=NETWERK_TIMEOUT):
                 for sock, lokaal in sockets:
                     host = "127.0.0.1" if lokaal else "255.255.255.255"
 
-                    try:
-                        sock.sendto(DMZ_SETUP_MAGIC, (host, DMZ_SETUP_PORT))
-                        verstuurd = True
-                    except OSError:
-                        pass
+                    for magic in (DMZ_SETUP_MAGIC, DMZ_DISCOVER_MAGIC): # setup voor de dmz, discover voor de broker-login
+                        try:
+                            sock.sendto(magic, (host, DMZ_SETUP_PORT))
+                            verstuurd = True
+                        except OSError:
+                            pass
 
                 volgende = time.time() + 1
 
@@ -176,17 +181,33 @@ def zoek_dmz_netwerk(timeout=NETWERK_TIMEOUT):
                 except ValueError:
                     continue
 
-                if not isinstance(antwoord, dict) or antwoord.get("service") != "dmz-setup":
+                if not isinstance(antwoord, dict):
                     continue
 
-                return {
-                    "ip": antwoord.get("ip") or adres[0],
-                    "port": int(antwoord.get("port", DMZ_SETUP_PORT)),
-                    "ble": antwoord.get("ble", DMZ_BLE_NAAM)
-                }
+                if antwoord.get("service") == "dmz-setup":
+                    dmz = {
+                        "ip": antwoord.get("ip") or adres[0],
+                        "port": int(antwoord.get("port", DMZ_SETUP_PORT)),
+                        "ble": antwoord.get("ble", DMZ_BLE_NAAM)
+                    }
+                elif antwoord.get("service") == "dmz" and antwoord.get("ip") and antwoord.get("mqtt_user"):
+                    broker = {
+                        "ip": antwoord["ip"],
+                        "poort": int(antwoord.get("mqtt_port", MQTT_PORT)),
+                        "user": antwoord.get("mqtt_user"),
+                        "password": antwoord.get("mqtt_password")
+                    }
+
+                if dmz is not None and broker is not None: # app weet waar de dmz is, straks geven we dit via ble aan de pico
+                    dmz["broker"] = broker
+                    return dmz
     finally:
         for sock, _ in sockets:
             sock.close()
+
+    if dmz is not None:
+        dmz["broker"] = broker
+        return dmz
 
     if not verstuurd:
         raise OSError("DMZ zoeken op netwerk lukte niet, check je netwerk")
@@ -257,7 +278,34 @@ def stuur_dmz_config_ble(config, naam=DMZ_BLE_NAAM, log=print):
                 return _dmz_antwoord(regel)
 
 
-def onboard_pico(pico_naam, ssid, wachtwoord, log=print):
+def _wacht_op_ble(conn, verwacht, log):
+    buffer = ""
+
+    while True:
+        data = conn.read(timeout=WACHT_TIMEOUT)
+
+        if not data:
+            raise OSError("geen antwoord van de pico")
+
+        buffer += data.decode("utf-8", "replace")
+
+        while "\n" in buffer:
+            regel, buffer = buffer.split("\n", 1)
+            regel = regel.strip()
+
+            if not regel:
+                continue
+
+            log("[BT] " + regel)
+
+            if regel.startswith(verwacht):
+                return regel
+
+            if regel.startswith("err,"):
+                raise OSError(regel)
+
+
+def onboard_pico(pico_naam, ssid, wachtwoord, broker=None, log=print):
     try:
         from nus_client import connect
     except ImportError:
@@ -275,6 +323,18 @@ def onboard_pico(pico_naam, ssid, wachtwoord, log=print):
         raise ValueError("Wifi wachtwoord is te lang.")
     if "\n" in wachtwoord or "\r" in wachtwoord:
         raise ValueError("Geen enter in het wifi wachtwoord.")
+    if broker is not None:
+        if not isinstance(broker, dict) or not _is_text(broker.get("ip"), 255):
+            raise ValueError("Ongeldige dmz-gegevens voor de pico.")
+        try:
+            broker = {
+                "ip": broker["ip"].strip(),
+                "poort": int(broker.get("poort", MQTT_PORT)),
+                "user": broker.get("user") or "",
+                "password": broker.get("password") or ""
+            }
+        except (TypeError, ValueError):
+            raise ValueError("Ongeldige mqtt-poort voor de pico.") from None
 
     log("[BT] zoeken naar " + pico_naam.strip())
 
@@ -284,29 +344,12 @@ def onboard_pico(pico_naam, ssid, wachtwoord, log=print):
         raise OSError("pico niet gevonden, staat ie in setup mode?") from None
 
     with verbinding as conn:
+        if broker is not None:
+            log("[BT] verbonden, dmz-gegevens sturen")
+            conn.write("broker," + json.dumps(broker, separators=(",", ":")) + "\n")
+            _wacht_op_ble(conn, "ok,broker", log)
+
         log("[BT] verbonden, wifi sturen")
         conn.write("wifi," + ssid + "," + wachtwoord + "\n") # pico pakt zelf alles na de tweede komma als wachtwoord
-
-        buffer = ""
-        while True:
-            data = conn.read(timeout=WACHT_TIMEOUT)
-
-            if not data:
-                raise OSError("geen antwoord van de pico")
-
-            buffer += data.decode("utf-8", "replace")
-
-            while "\n" in buffer:
-                regel, buffer = buffer.split("\n", 1)
-                regel = regel.strip()
-
-                if not regel:
-                    continue
-
-                log("[BT] " + regel)
-
-                if regel.startswith("ok,wifi,"):
-                    return regel.split(",", 2)[2]
-
-                if regel.startswith("err,"):
-                    raise OSError(regel)
+        regel = _wacht_op_ble(conn, "ok,wifi,", log)
+        return regel.split(",", 2)[2]
