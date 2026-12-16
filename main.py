@@ -440,6 +440,27 @@ def data_laten_zien(datatekst, metingen, sensor_naam):
         datatekst.insert(tk.END, "Er zijn geen metingen gevonden voor deze sensor.")
     datatekst.config(state="disabled")
 
+def schakel_sensor_uit_knop():
+    selectie = sensorenlijst.selection()
+    if not selectie:
+        messagebox.showwarning("Geen sensor", "Selecteer eerst een sensor.")
+        return
+    gegevens = sensor_info.get(selectie[0])
+    if not gegevens:
+        messagebox.showerror("Fout", "Sensorinformatie niet gevonden.")
+        return
+    if not messagebox.askyesno("Sensor uitschakelen","Weet je zeker dat je deze sensor wilt uitschakelen?" ):
+        return
+    try:
+        mitm.provision_device(
+            gegevens["device_id"],{"1": {"sensor": gegevens["sensor_naam"],
+                    "type": gegevens["sensor_type"],
+                    "unit": gegevens["sensor_unit"],"is_active": False}})
+        messagebox.showinfo("Gelukt", "Sensor is uitgeschakeld.")
+    except Exception as fout:
+        messagebox.showerror("Fout", str(fout))
+
+
 # Inlogscherm
 login_frame = ttk.Frame(root, padding=25)
 login_frame.pack(expand=True)
@@ -581,6 +602,8 @@ sensor_knoppen.pack(fill="x", pady=5)
 
 ttk.Button(sensor_knoppen,text="Sensordata bekijken",command=toon_sensor_data).pack(side="left", padx=5)
 
+knop_sensor_uit = ttk.Button(sensor_knoppen,text="Sensor uitschakelen", command=schakel_sensor_uit_knop)
+knop_sensor_uit.pack(side="left", padx=5)
 vernieuwbutton = ttk.Button(sensorframe,text="Sensoren vernieuwen",command=haal_sensoren_op)
 vernieuwbutton.pack(pady=5)
 
