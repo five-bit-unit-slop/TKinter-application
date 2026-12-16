@@ -414,7 +414,8 @@ def sensoren_mislukt(bericht):
     vernieuwbutton.config(state="normal")
     sensor_fout.config(text=bericht)
 
-def tijd_leesbaar(tijdstekst): # iso utc uit de db naar lokale tijd
+# Sensordata
+def tijd_leesbaar(tijdstekst): # iso utc uit de db naar lokale tijd, kut Z eraf slopen
     if not tijdstekst:
         return "-"
     try:
@@ -423,13 +424,13 @@ def tijd_leesbaar(tijdstekst): # iso utc uit de db naar lokale tijd
     except ValueError:
         return str(tijdstekst)
 
-def getal_van(waarde):
+def getal_van(waarde): # "0.000" is een string, geen getal, want json
     try:
         return float(waarde)
     except (TypeError, ValueError):
         return None
 
-def meting_uitleg(meting): # ruwe meting naar iets wat je aan een mens kan laten zien
+def meting_uitleg(meting): # ruwe db-meuk naar iets wat je aan een mens durft te laten zien
     waarde = meting.get("value", "")
     eenheid = meting.get("unit", "") or ""
     soort = (meting.get("sensor_type") or "").lower()
@@ -447,7 +448,7 @@ def meting_uitleg(meting): # ruwe meting naar iets wat je aan een mens kan laten
         return "Aan" if aan else "Uit"
     return f"{waarde} {eenheid}".strip() or "-"
 
-def ruwe_waarde(meting):
+def ruwe_waarde(meting): # gewoon wat er echt in de db staat, voor als iemand het niet vertrouwt
     return f"{meting.get('value', '')} {meting.get('unit', '')}".strip() or "-"
 
 def toon_sensor_data():
@@ -515,7 +516,7 @@ def toon_sensor_data():
     data_ophalen()
 
 def data_laten_zien(venster, metingenlijst, statuslabel, verversknop, metingen, sensor_naam):
-    if not venster.winfo_exists(): # venster al dicht voordat het antwoord er was
+    if not venster.winfo_exists(): # venster al dichtgeklikt voordat de server klaar was, boeie
         return
     verversknop.config(state="normal")
     metingenlijst.delete(*metingenlijst.get_children())
