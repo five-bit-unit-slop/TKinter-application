@@ -453,9 +453,10 @@ def schakel_sensor_uit_knop():
         return
     try:
         mitm.provision_device(
-            gegevens["device_id"],{"1": {"sensor": gegevens["sensor_naam"],
+            mitm.user_token, gegevens["device_id"], {"1": {"sensor": gegevens["sensor_naam"],
                     "type": gegevens["sensor_type"],
-                    "unit": gegevens["sensor_unit"],"is_active": False}})
+                    "unit": gegevens["sensor_unit"],"is_active": False}},
+            gateway_id=gegevens["gateway_id"])
         messagebox.showinfo("Gelukt", "Sensor is uitgeschakeld.")
     except Exception as fout:
         messagebox.showerror("Fout", str(fout))
@@ -560,11 +561,6 @@ activelabel.pack(pady=10)
 activatebutton = ttk.Button(dashboard_frame, text="Activeer systeem", command=systeem_wijzigen, style="Accent.TButton")
 activatebutton.pack(pady=(0, 20))
 
-sensor_knoppen = ttk.Frame(sensorframe)
-sensor_knoppen.pack(fill="x", pady=5)
-
-ttk.Button(sensor_knoppen,text="Sensordata bekijken",command=toon_sensor_data).pack(side="left", padx=5)
-
 # Sensoroverzicht
 sensorframe = ttk.LabelFrame(dashboard_frame, text="Sensoroverzicht", padding=10)
 sensorframe.pack(fill="both", expand=True, pady=10)
@@ -606,6 +602,15 @@ knop_sensor_uit = ttk.Button(sensor_knoppen,text="Sensor uitschakelen", command=
 knop_sensor_uit.pack(side="left", padx=5)
 vernieuwbutton = ttk.Button(sensorframe,text="Sensoren vernieuwen",command=haal_sensoren_op)
 vernieuwbutton.pack(pady=5)
+
+knoppen = ttk.Frame(dashboard_frame)
+knoppen.pack(pady=20)
+
+onboardingbutton = ttk.Button(knoppen, text="Onboarding", command=toon_onboarding, style="Accent.TButton")
+onboardingbutton.pack(side="left", padx=(0, 8))
+
+logboekbutton = ttk.Button(knoppen, text="Bekijk gebeurtenissenlogboek", command=toon_logboek)
+logboekbutton.pack(side="left")
 
 root.protocol("WM_DELETE_WINDOW", sluit_desktop)
 root.mainloop()

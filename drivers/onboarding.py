@@ -67,13 +67,15 @@ def _lees_tcp_regel(conn, timeout):
     return data.split(b"\n", 1)[0].decode("utf-8", "replace").strip()
 
 
-def provision_pico(hub_token, apparaat):
+def provision_pico(token, apparaat, gateway_id=""):
     # provision-device maakt ook bij een bestaande naam een nieuw device, een keer klikken is genoeg
     if not isinstance(apparaat, str) or not _is_text(apparaat, 128):
         raise ValueError("Vul een geldige apparaatnaam in (max 128 tekens).")
+    if gateway_id and (not isinstance(gateway_id, str) or not gateway_id.strip()):
+        raise ValueError("Ongeldige gateway id.")
 
     sensors = {str(index): dict(sensor) for index, sensor in enumerate(SENSOREN, 1)}
-    return mitm.provision_device(hub_token, apparaat.strip(), sensors)
+    return mitm.provision_device(token, apparaat.strip(), sensors, gateway_id=gateway_id.strip() if gateway_id else "")
 
 
 def maak_dmz_config(hub_token, apparaat, mqtt_host="localhost", mqtt_username="", mqtt_password=""):

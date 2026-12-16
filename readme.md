@@ -32,10 +32,10 @@ Log in met een account dat op de MITM-server bestaat. De app gebruikt standaard 
 
 ## Onboarding
 
-Klik op **Onboarding** (of `python onboardingTK.py`, dan log je daar zelf in). Kies **DMZ hub** of **Pico sensor**, meer hoef je niet te lezen.
+Klik op **Onboarding** in de app. Kies **DMZ hub** of **Pico sensor**, meer hoef je niet te lezen.
 
-- **Hub:** klik op **DMZ hub**, controleer de namen van de hub en de Pico (standaard `DMZ hub` en `AEGIS Pico`) en klik **Start**. De rest gaat vanzelf. De app maakt de hub aan, zoekt de DMZ op je netwerk en stuurt de config. Niet gevonden? Dan probeert hij zelf bluetooth. Mislukt er iets, dan klik je **Opnieuw proberen** (de hub wordt dan niet nog een keer aangemaakt). De hub-naam is lokaal; de server kent alleen de gateway-id.
-- **Pico:** je huidige wifi staat al ingevuld, typ alleen het wachtwoord en klik **Verbinden**. De Pico kan alleen 2,4 GHz. De Pico-naam stel je in bij de hub; deze flow stuurt alleen de wifi-gegevens.
+- **Hub:** klik op **DMZ hub**, controleer de namen van de hub en de Pico, vul je wifi in en klik **Start**. De app maakt de hub aan, provisiont de Pico op MITM, stuurt de config naar de DMZ en koppelt daarna de fysieke Pico via bluetooth aan je wifi. Pas als dat allemaal gelukt is, meldt de app de setup als klaar. Mislukt er iets, dan klik je **Opnieuw proberen** (stappen die al gelukt zijn worden niet opnieuw gedaan). De hub-naam is lokaal; de server kent alleen de gateway-id.
+- **Pico:** kies een bestaande hub, controleer de naam van de Pico, vul je wifi in en klik **Verbinden**. De naam van een bestaande Pico op die hub staat alvast ingevuld; die wordt niet opnieuw geregistreerd. Is de Pico nieuw, dan registreert de app hem met zijn sensoren op MITM onder die hub en stuurt daarna de wifi-gegevens via bluetooth. Je huidige wifi staat al ingevuld, typ alleen het wachtwoord. De Pico kan alleen 2,4 GHz. Heb je nog geen hub? Doe dan eerst de hub-onboarding.
 
 De DMZ moet `nus-server[linux]` hebben draaien (zie `../DMZ/README.md`); de app gebruikt `nus-client-plus` voor bluetooth.
 

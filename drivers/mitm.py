@@ -174,18 +174,23 @@ def get_inventory(token=""):
     return result
 
 
-
-def provision_device(device_id, sensors, token=""):
-    token = token or user_token
-    if not isinstance(token, str) or not USER_TOKEN_FORMAT.fullmatch(token):
-        raise ValueError("Log eerst in voordat je een sensor wijzigt.")
-    if not isinstance(device_id, str) or not device_id.strip():
-        raise ValueError("Device ID ontbreekt.")
+def provision_device(token, device_id, sensors, gateway_id=""):
+    if not isinstance(token, str) or not token:
+        raise ValueError("Het token ontbreekt.")
+    if not USER_TOKEN_FORMAT.fullmatch(token) and not HUB_TOKEN_FORMAT.fullmatch(token):
+        raise ValueError("Ongeldig token.")
+    if not isinstance(device_id, str) or not device_id.strip() or len(device_id.strip()) > 128:
+        raise ValueError("Device ID is leeg of langer dan 128 tekens.")
     if not isinstance(sensors, dict):
         raise ValueError("Sensors moeten een dictionary zijn.")
-    body = {"device": {
-            "id": device_id.strip()},
-        "sensors": sensors}
+    if gateway_id and (not isinstance(gateway_id, str) or not gateway_id.strip()):
+        raise ValueError("Gateway ID is ongeldig.")
+    if USER_TOKEN_FORMAT.fullmatch(token) and not gateway_id:
+        raise ValueError("Gateway ID ontbreekt.")
+
+    body = {"device": {"id": device_id.strip()}, "sensors": sensors}
+    if gateway_id: # user token heeft gateway_id nodig, hub token niet
+        body["gateway_id"] = gateway_id.strip()
     result = post("/api/provision-device", body, token)
     if not result.get("device_id") or not isinstance(result.get("sensors"), dict):
         raise OSError("MITM gaf geen geldige device-registratie terug.")
