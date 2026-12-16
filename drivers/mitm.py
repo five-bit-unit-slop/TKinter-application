@@ -197,6 +197,52 @@ def provision_device(token, device_id, sensors, gateway_id=""):
     return result
 
 
+def update_device(token, device_id, sensors=None, gateway_id=""):
+    if not isinstance(token, str) or not token:
+        raise ValueError("Het token ontbreekt.")
+    if not USER_TOKEN_FORMAT.fullmatch(token) and not HUB_TOKEN_FORMAT.fullmatch(token):
+        raise ValueError("Ongeldig token.")
+    if not isinstance(device_id, str) or not device_id.strip() or len(device_id.strip()) > 128:
+        raise ValueError("Device ID is leeg of langer dan 128 tekens.")
+    if sensors is not None and not isinstance(sensors, dict):
+        raise ValueError("Sensors moeten een dictionary zijn.")
+    if gateway_id and (not isinstance(gateway_id, str) or not gateway_id.strip()):
+        raise ValueError("Gateway ID is ongeldig.")
+    if USER_TOKEN_FORMAT.fullmatch(token) and not gateway_id:
+        raise ValueError("Gateway ID ontbreekt.")
+
+    body = {"device": {"id": device_id.strip()}}
+    if sensors is not None:
+        body["sensors"] = sensors
+    if gateway_id: # user token heeft gateway_id nodig
+        body["gateway_id"] = gateway_id.strip()
+    result = post("/api/update-device", body, token)
+    if not result.get("device_id") or not isinstance(result.get("sensors"), dict):
+        raise OSError("MITM gaf geen geldige device-update terug.")
+    return result
+
+
+def delete_item(token, gateway_id, device_id="", sensor_id=""):
+    if not isinstance(token, str) or not token:
+        raise ValueError("Log eerst in voordat je iets verwijdert.")
+    if not USER_TOKEN_FORMAT.fullmatch(token):
+        raise ValueError("Ongeldig token.")
+    if not isinstance(gateway_id, str) or not gateway_id.strip():
+        raise ValueError("Gateway ID is verplicht.")
+    if sensor_id and not device_id:
+        raise ValueError("Device ID is verplicht bij een sensor.")
+
+    body = {"gateway_id": gateway_id.strip()}
+    if device_id:
+        body["device_id"] = device_id.strip()
+    if sensor_id:
+        body["sensor_id"] = sensor_id.strip()
+    result = post("/api/delete", body, token)
+    if result.get("status") != "ok":
+        raise OSError("MITM gaf geen geldige delete-reactie terug.")
+    return result
+
+
 def logout():
     global user_token, token_expires
     user_token = ""

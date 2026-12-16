@@ -332,6 +332,7 @@ def lijst_van(gegevens):
 
 def toon_sensoren(data):
     sensorenlijst.delete(*sensorenlijst.get_children())
+    sensor_info.clear() #anders staan er oude items in na vernieuwen
     totaal = 0
     actief = 0
     for gateway in data["gateways"]:
@@ -339,6 +340,11 @@ def toon_sensoren(data):
         gateway_naam = namen.hub_naam(gateway_id) or gateway_id or "Onbekende hub"
         hub_item = sensorenlijst.insert(
             "","end",text=gateway_naam,values=("", "Hub"))
+        sensor_info[hub_item] = {
+            "type": "hub",
+            "naam": gateway_naam,
+            "gateway_id": gateway_id,
+        }
         apparaten = lijst_van(gateway.get("devices", []))
         for apparaat in apparaten:
             apparaat_naam = apparaat.get("name") or apparaat.get("id", "Onbekend apparaat")
@@ -347,6 +353,12 @@ def toon_sensoren(data):
                 "end",
                 text=apparaat_naam,
                 values=("", "Apparaat"))
+            sensor_info[apparaat_item] = {
+                "type": "device",
+                "naam": apparaat_naam,
+                "gateway_id": gateway_id,
+                "device_uuid": apparaat.get("id", ""),
+            }
             sensoren = lijst_van(apparaat.get("sensors", []))
             for sensor in sensoren:
                 totaal += 1
@@ -362,7 +374,18 @@ def toon_sensoren(data):
                     status = "Inactief"
                 else:
                     status = "Onbekend"
-                sensorenlijst.insert(apparaat_item,"end",text=sensor_naam,values=(apparaat_naam, status))
+                sensor_item = sensorenlijst.insert(apparaat_item,"end",text=sensor_naam,values=(apparaat_naam, status))
+                sensor_info[sensor_item] = {
+                    "type": "sensor",
+                    "naam": sensor_naam,
+                    "gateway_id": gateway_id,
+                    "device_id": apparaat_naam, #naam zoals "pico-001", niet de uuid
+                    "device_uuid": apparaat.get("id", ""),
+                    "sensor_uuid": sensor.get("id", ""),
+                    "sensor_naam": sensor_naam,
+                    "sensor_type": sensor.get("sensor_type", ""),
+                    "sensor_unit": sensor.get("unit", ""),
+                }
     totaallabel.config(text=f"Totaal sensoren: {totaal}")
     actieflabel.config(text=f"Actieve sensoren: {actief}")
 
@@ -399,7 +422,7 @@ def toon_sensor_data():
         return
 
     gegevens = sensor_info.get(geselecteerd[0])
-    if not gegevens:
+    if not gegevens or gegevens.get("type") != "sensor":
         messagebox.showerror("Fout", "Sensorgegevens niet gevonden.")
         return
 
@@ -446,20 +469,80 @@ def schakel_sensor_uit_knop():
         messagebox.showwarning("Geen sensor", "Selecteer eerst een sensor.")
         return
     gegevens = sensor_info.get(selectie[0])
-    if not gegevens:
+    if not gegevens or gegevens.get("type") != "sensor":
         messagebox.showerror("Fout", "Sensorinformatie niet gevonden.")
         return
     if not messagebox.askyesno("Sensor uitschakelen","Weet je zeker dat je deze sensor wilt uitschakelen?" ):
         return
     try:
-        mitm.provision_device(
+        mitm.update_device(
             mitm.user_token, gegevens["device_id"], {"1": {"sensor": gegevens["sensor_naam"],
                     "type": gegevens["sensor_type"],
                     "unit": gegevens["sensor_unit"],"is_active": False}},
             gateway_id=gegevens["gateway_id"])
         messagebox.showinfo("Gelukt", "Sensor is uitgeschakeld.")
+        log_gebeurtenis(f"Sensor uitgeschakeld: {gegevens['sensor_naam']}")
+        haal_sensoren_op()
     except Exception as fout:
         messagebox.showerror("Fout", str(fout))
+
+
+def verwijder_knop():
+    selectie = sensorenlijst.selection()
+    if not selectie:
+        messagebox.showwarning("Geen selectie", "Selecteer eerst een hub, apparaat of sensor.")
+        return
+    gegevens = sensor_info.get(selectie[0])
+    if not gegevens:
+        messagebox.showerror("Fout", "Gegevens niet gevonden.")
+        return
+
+    if gegevens["type"] == "hub":
+        vraag = (f"Weet je zeker dat je hub '{gegevens['naam']}' wilt verwijderen?\n"
+            "Alle apparaten, sensoren en metingen eronder gaan ook weg.")
+    else:
+        vraag = (f"Weet je zeker dat je {gegevens['type']} '{gegevens['naam']}' wilt verwijderen?\n"
+            "Dit kan niet ongedaan worden gemaakt.")
+
+    if not messagebox.askyesno("Verwijderen", vraag, icon="warning"):
+        return
+
+    knop_verwijderen.config(state="disabled")
+    sensor_fout.config(text="Bezig met verwijderen...")
+
+    def verwijderen():
+        try:
+            if gegevens["type"] == "hub":
+                mitm.delete_item(mitm.user_token, gegevens["gateway_id"])
+            elif gegevens["type"] == "device":
+                mitm.delete_item(mitm.user_token, gegevens["gateway_id"],
+                    device_id=gegevens["device_uuid"])
+            else:
+                mitm.delete_item(mitm.user_token, gegevens["gateway_id"],
+                    device_id=gegevens["device_uuid"], sensor_id=gegevens["sensor_uuid"])
+        except (OSError, ValueError) as e:
+            bericht = str(e)
+            root.after(0, lambda bericht=bericht: verwijder_mislukt(bericht))
+        else:
+            root.after(0, lambda: verwijder_gelukt(gegevens))
+
+    threading.Thread(target=verwijderen, daemon=True).start()
+
+
+def verwijder_mislukt(bericht):
+    knop_verwijderen.config(state="normal")
+    sensor_fout.config(text="")
+    messagebox.showerror("Fout", bericht)
+
+
+def verwijder_gelukt(gegevens):
+    knop_verwijderen.config(state="normal")
+    sensor_fout.config(text="")
+    messagebox.showinfo("Gelukt", f"{gegevens['naam']} is verwijderd.")
+    log_gebeurtenis(f"{gegevens['type']} verwijderd: {gegevens['naam']}")
+    if gegevens["type"] == "hub":
+        namen.verwijder_hub(gegevens["gateway_id"])
+    haal_sensoren_op()
 
 
 # Inlogscherm
@@ -600,6 +683,10 @@ ttk.Button(sensor_knoppen,text="Sensordata bekijken",command=toon_sensor_data).p
 
 knop_sensor_uit = ttk.Button(sensor_knoppen,text="Sensor uitschakelen", command=schakel_sensor_uit_knop)
 knop_sensor_uit.pack(side="left", padx=5)
+
+knop_verwijderen = ttk.Button(sensor_knoppen,text="Verwijderen", command=verwijder_knop)
+knop_verwijderen.pack(side="left", padx=5)
+
 vernieuwbutton = ttk.Button(sensorframe,text="Sensoren vernieuwen",command=haal_sensoren_op)
 vernieuwbutton.pack(pady=5)
 

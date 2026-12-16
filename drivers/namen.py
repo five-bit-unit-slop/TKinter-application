@@ -29,3 +29,13 @@ def bewaar_hub(gateway_id, naam):
             json.dump(gegevens, bestand, indent=4, ensure_ascii=False)
     except OSError:
         pass #naam is leuk, maar geen ramp
+
+def verwijder_hub(gateway_id):
+    gegevens = laad()
+    if gegevens.pop(gateway_id, None) is None: #stond er toch niet in
+        return
+    try:
+        with open(_bestand(), "w", encoding="utf-8") as bestand:
+            json.dump(gegevens, bestand, indent=4, ensure_ascii=False)
+    except OSError:
+        pass #naam is leuk, maar geen ramp
