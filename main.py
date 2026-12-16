@@ -414,6 +414,42 @@ def sensoren_mislukt(bericht):
     vernieuwbutton.config(state="normal")
     sensor_fout.config(text=bericht)
 
+def tijd_leesbaar(tijdstekst): # iso utc uit de db naar lokale tijd
+    if not tijdstekst:
+        return "-"
+    try:
+        tijd = datetime.fromisoformat(str(tijdstekst).replace("Z", "+00:00"))
+        return tijd.astimezone().strftime("%d-%m-%Y %H:%M:%S")
+    except ValueError:
+        return str(tijdstekst)
+
+def getal_van(waarde):
+    try:
+        return float(waarde)
+    except (TypeError, ValueError):
+        return None
+
+def meting_uitleg(meting): # ruwe meting naar iets wat je aan een mens kan laten zien
+    waarde = meting.get("value", "")
+    eenheid = meting.get("unit", "") or ""
+    soort = (meting.get("sensor_type") or "").lower()
+    naam = (meting.get("sensor") or "").lower()
+    getal = getal_van(waarde)
+    aan = getal is not None and getal >= 0.5
+
+    if soort == "button" or naam == "button":
+        return "Ingedrukt" if aan else "Losgelaten"
+    if soort == "motion" or naam == "pir":
+        return "Beweging gedetecteerd" if aan else "Geen beweging"
+    if soort == "light" or naam == "ldr":
+        return "Lichtwaarde"
+    if eenheid == "bool":
+        return "Aan" if aan else "Uit"
+    return f"{waarde} {eenheid}".strip() or "-"
+
+def ruwe_waarde(meting):
+    return f"{meting.get('value', '')} {meting.get('unit', '')}".strip() or "-"
+
 def toon_sensor_data():
     geselecteerd = sensorenlijst.selection()
     if not geselecteerd:
@@ -431,37 +467,77 @@ def toon_sensor_data():
     sensor_naam = gegevens["sensor_naam"]
     datavenster = tk.Toplevel(root)
     datavenster.title("Sensordata")
-    datavenster.geometry("600x400")
+    datavenster.geometry("640x460")
+    datavenster.minsize(560, 360)
     ttk.Label(datavenster, text=f"Metingen van {sensor_naam}",
-        font=("Arial", 16, "bold")).pack(pady=10)
-    datatekst = tk.Text(datavenster, width=70, height=18)
-    datatekst.pack(padx=10, pady=10, fill="both", expand=True)
-    datatekst.insert(tk.END, "Metingen ophalen...")
-    datatekst.config(state="disabled")
+        font=("Arial", 16, "bold")).pack(pady=(15, 5))
+    statuslabel = ttk.Label(datavenster, text="Metingen ophalen...")
+    statuslabel.pack(pady=(0, 8))
+
+    tabel = ttk.Frame(datavenster)
+    tabel.pack(padx=15, pady=5, fill="both", expand=True)
+
+    metingenlijst = ttk.Treeview(tabel, columns=("tijd", "meting", "ruw"), show="headings", height=12)
+    metingenlijst.heading("tijd", text="Tijdstip")
+    metingenlijst.heading("meting", text="Meting")
+    metingenlijst.heading("ruw", text="Ruwe waarde")
+    metingenlijst.column("tijd", width=170, anchor="w")
+    metingenlijst.column("meting", width=190, anchor="w")
+    metingenlijst.column("ruw", width=110, anchor="w")
+    metingenlijst.pack(side="left", fill="both", expand=True)
+
+    data_scroll = ttk.Scrollbar(tabel, orient="vertical", command=metingenlijst.yview)
+    data_scroll.pack(side="right", fill="y")
+    metingenlijst.configure(yscrollcommand=data_scroll.set)
+
+    verversknop = ttk.Button(datavenster, text="Vernieuwen")
+    verversknop.pack(pady=(5, 12))
 
     def data_ophalen():
-        try:
-            resultaat = mitm.get_data(gateway_id, device_id, limit=100)
-            metingen = resultaat["measurements"]
-            root.after(0, lambda: data_laten_zien(
-                datatekst, metingen, sensor_naam))
-        except (OSError, ValueError, KeyError) as e:
-            bericht = str(e)
-            root.after(0, lambda: messagebox.showerror(
-                "Fout bij ophalen", bericht, parent=datavenster))
-    threading.Thread(target=data_ophalen, daemon=True).start()
+        statuslabel.config(text="Metingen ophalen...")
+        verversknop.config(state="disabled")
 
-def data_laten_zien(datatekst, metingen, sensor_naam):
-    datatekst.config(state="normal")
-    datatekst.delete("1.0", tk.END)
+        def ophalen():
+            try:
+                resultaat = mitm.get_data(gateway_id, device_id, limit=100)
+                metingen = resultaat["measurements"]
+            except (OSError, ValueError, KeyError) as e:
+                bericht = str(e)
+                root.after(0, lambda bericht=bericht: data_mislukt(
+                    datavenster, statuslabel, verversknop, bericht))
+            else:
+                root.after(0, lambda: data_laten_zien(datavenster,
+                    metingenlijst, statuslabel, verversknop, metingen, sensor_naam))
+
+        threading.Thread(target=ophalen, daemon=True).start()
+
+    verversknop.config(command=data_ophalen)
+    data_ophalen()
+
+def data_laten_zien(venster, metingenlijst, statuslabel, verversknop, metingen, sensor_naam):
+    if not venster.winfo_exists(): # venster al dicht voordat het antwoord er was
+        return
+    verversknop.config(state="normal")
+    metingenlijst.delete(*metingenlijst.get_children())
     aantal = 0
     for meting in metingen:
         if meting.get("sensor") == sensor_naam or not meting.get("sensor"):
-            datatekst.insert(tk.END, f"{json.dumps(meting, indent=4, ensure_ascii=False)}\n\n")
+            metingenlijst.insert("", "end", values=(
+                tijd_leesbaar(meting.get("measured_at")),
+                meting_uitleg(meting),
+                ruwe_waarde(meting)))
             aantal += 1
     if aantal == 0:
-        datatekst.insert(tk.END, "Er zijn geen metingen gevonden voor deze sensor.")
-    datatekst.config(state="disabled")
+        statuslabel.config(text="Er zijn geen metingen gevonden voor deze sensor.")
+    else:
+        statuslabel.config(text=f"{aantal} metingen gevonden, nieuwste bovenaan")
+
+def data_mislukt(venster, statuslabel, verversknop, bericht):
+    if not venster.winfo_exists():
+        return
+    verversknop.config(state="normal")
+    statuslabel.config(text="Ophalen mislukt.")
+    messagebox.showerror("Fout bij ophalen", bericht, parent=venster)
 
 def schakel_sensor_uit_knop():
     selectie = sensorenlijst.selection()
