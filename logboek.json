@@ -102,5 +102,37 @@
     {
         "tijdstip": "17-12-2026 09:31:11",
         "bericht": "Sensor uitgeschakeld: ldr"
+    },
+    {
+        "tijdstip": "17-12-2026 09:32:39",
+        "bericht": "Gebruiker ingelogd"
+    },
+    {
+        "tijdstip": "17-12-2026 09:35:46",
+        "bericht": "Gebruiker ingelogd"
+    },
+    {
+        "tijdstip": "17-12-2026 09:35:53",
+        "bericht": "Systeem geactiveerd"
+    },
+    {
+        "tijdstip": "17-12-2026 09:55:08",
+        "bericht": "Gebruiker ingelogd"
+    },
+    {
+        "tijdstip": "17-12-2026 09:55:25",
+        "bericht": "hub verwijderd: 9925ee59-60ee-4824-8156-4c63b3ccb491"
+    },
+    {
+        "tijdstip": "17-12-2026 09:55:31",
+        "bericht": "hub verwijderd: 30349521-6c6e-488a-8f7b-eca3ff1e9263"
+    },
+    {
+        "tijdstip": "17-12-2026 09:59:06",
+        "bericht": "Gebruiker ingelogd"
+    },
+    {
+        "tijdstip": "17-12-2026 09:59:18",
+        "bericht": "hub verwijderd: DMZ hub"
     }
 ]
