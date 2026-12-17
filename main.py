@@ -766,8 +766,8 @@ knop_sensor_uit.pack(side="left", padx=5)
 knop_verwijderen = ttk.Button(sensor_knoppen,text="Verwijderen", command=verwijder_knop)
 knop_verwijderen.pack(side="left", padx=5)
 
-vernieuwbutton = ttk.Button(sensorframe,text="Sensoren vernieuwen",command=haal_sensoren_op)
-vernieuwbutton.pack(pady=5)
+vernieuwbutton = ttk.Button(sensor_knoppen,text="Sensoren vernieuwen",command=haal_sensoren_op)
+vernieuwbutton.pack(side="left", padx=5)
 
 knoppen = ttk.Frame(dashboard_frame)
 knoppen.pack(pady=20)
