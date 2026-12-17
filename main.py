@@ -696,7 +696,7 @@ root.geometry(f"{login_breedte}x{login_hoogte}+{login_x}+{login_y}")
 # Dashboard: dit frame wordt pas zichtbaar na het inloggen.
 dashboard_frame = ttk.Frame(root)
 
-ttk.Label(dashboard_frame, text="AEGIS Desktop", font=("Arial", 20, "bold")).pack(pady=(0, 10))
+ttk.Label(dashboard_frame, text="AEGIS Desktop", font=("Arial", 20, "bold")).pack(pady=(0, 8))
 ttk.Label(dashboard_frame, text="Je bent ingelogd").pack()
 
 # Datum en tijd
@@ -719,13 +719,22 @@ timelabel.pack(pady=3)
 update_datetime()
 
 activelabel = ttk.Label(dashboard_frame, text="Systeem inactief", font=("Arial", 14))
-activelabel.pack(pady=10)
+activelabel.pack(pady=8)
 activatebutton = ttk.Button(dashboard_frame, text="Activeer systeem", command=systeem_wijzigen, style="Accent.TButton")
-activatebutton.pack(pady=(0, 20))
+activatebutton.pack(pady=(0, 10))
+
+knoppen = ttk.Frame(dashboard_frame)
+knoppen.pack(pady=10)
+
+onboardingbutton = ttk.Button(knoppen, text="Onboarding", command=toon_onboarding, style="Accent.TButton")
+onboardingbutton.pack(side="left", padx=(0, 8))
+
+logboekbutton = ttk.Button(knoppen, text="Bekijk gebeurtenissenlogboek", command=toon_logboek)
+logboekbutton.pack(side="left")
 
 # Sensoroverzicht
 sensorframe = ttk.LabelFrame(dashboard_frame, text="Sensoroverzicht", padding=10)
-sensorframe.pack(fill="both", expand=True, pady=10)
+sensorframe.pack(fill="both", expand=True, pady=8)
 
 totaallabel = ttk.Label(sensorframe, text="Totaal sensoren: 0")
 totaallabel.pack(anchor="w")
@@ -763,20 +772,12 @@ ttk.Button(sensor_knoppen,text="Sensordata bekijken",command=toon_sensor_data).p
 knop_sensor_uit = ttk.Button(sensor_knoppen,text="Sensor uitschakelen", command=schakel_sensor_uit_knop)
 knop_sensor_uit.pack(side="left", padx=5)
 
-knop_verwijderen = ttk.Button(sensor_knoppen,text="Verwijderen", command=verwijder_knop)
+knop_verwijderen = ttk.Button(sensor_knoppen,text="Sensor verwijderen", command=verwijder_knop)
 knop_verwijderen.pack(side="left", padx=5)
 
 vernieuwbutton = ttk.Button(sensor_knoppen,text="Sensoren vernieuwen",command=haal_sensoren_op)
 vernieuwbutton.pack(side="left", padx=5)
 
-knoppen = ttk.Frame(dashboard_frame)
-knoppen.pack(pady=20)
-
-onboardingbutton = ttk.Button(knoppen, text="Onboarding", command=toon_onboarding, style="Accent.TButton")
-onboardingbutton.pack(side="left", padx=(0, 8))
-
-logboekbutton = ttk.Button(knoppen, text="Bekijk gebeurtenissenlogboek", command=toon_logboek)
-logboekbutton.pack(side="left")
 
 root.protocol("WM_DELETE_WINDOW", sluit_desktop)
 root.mainloop()
