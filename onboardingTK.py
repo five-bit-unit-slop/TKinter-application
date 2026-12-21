@@ -212,7 +212,7 @@ def stap_zet(i, status):
     stap_labels[i].configure(text=tekens[status] + "   " + stap_namen[i], foreground=kleuren[status])
 
 def hub_werk(modus, gekozen_hub_naam, naam):
-    global hub, config, hub_verzonden, dmz_broker, pico_geregistreerd
+    global hub, config, hub_verzonden, dmz_broker
     try:
         win.after(0, stap_zet, 0, "bezig")
         if hub is None: #maar 1 keer registreren, anders heb je straks 2 hubs
@@ -220,9 +220,6 @@ def hub_werk(modus, gekozen_hub_naam, naam):
             namen.bewaar_hub(hub["gateway_id"], gekozen_hub_naam)
         if config is None:
             config = onboarding.maak_dmz_config(hub["token"], naam) #mqtt gegevens van de pi blijven daar, de dmz vult ze zelf aan
-        if not pico_geregistreerd:
-            onboarding.provision_pico(hub["token"], config["apparaat"])
-            pico_geregistreerd = True
         win.after(0, stap_zet, 0, "ok")
 
         win.after(0, stap_zet, 1, "bezig")
@@ -392,14 +389,10 @@ def pico_rest_verder():
 
 #pico, verbinden
 def pico_starten(): #ook voor de opnieuw knop
-    global bezig, pico_geregistreerd
+    global bezig
     if bezig:
         return
     sensor_naam_var.set(sensor_naam_var.get().strip() or sensor_naam)
-    if not pico_geregistreerd: #bestaande pico alleen wifi sturen, nieuwe pico eerst registreren
-        gekozen_hub = next((gateway for gateway in pico_hubs if gateway.get("gateway_id") == pico_gateway), None)
-        if gekozen_hub and any(device.get("name") == sensor_naam_var.get() for device in gekozen_hub.get("devices", []) if isinstance(device, dict)):
-            pico_geregistreerd = True
     bezig = True
     scherm_bezig(stap_kop("Pico sensor", 3, 3), "Pico verbinden", "Houd de Pico dichtbij. Dit duurt een paar seconden.", pico_stappen)
     threading.Thread(target=pico_werk, args=(mitm.user_token, sensor_naam_var.get(), pico_gateway, wifi_ssid.get(), wifi_wachtwoord.get()), daemon=True).start()
@@ -410,12 +403,9 @@ def pico_log(tekst): #de driver praat, wij luisteren
         win.after(0, stap_zet, 1, "bezig")
 
 def pico_werk(token, naam, gateway_id, ssid, wachtwoord):
-    global pico_geregistreerd, dmz_broker
+    global dmz_broker
     try:
         win.after(0, stap_zet, 0, "bezig")
-        if not pico_geregistreerd: #retry niet nog een keer registreren
-            onboarding.provision_pico(token, naam, gateway_id)
-            pico_geregistreerd = True
         if dmz_broker is None: #na de hub kennen we de broker al, anders zoeken we de dmz nu
             try:
                 dmz = onboarding.zoek_dmz_netwerk()
@@ -423,7 +413,13 @@ def pico_werk(token, naam, gateway_id, ssid, wachtwoord):
                 dmz = None
             if dmz:
                 dmz_broker = dmz.get("broker")
-        ip = onboarding.onboard_pico(pico_ble_naam, ssid, wachtwoord, broker=dmz_broker, log=pico_log)
+
+        def registreer(sensoren): #pas na de ble-vraag weten we welke sensoren er op de pico zitten
+            global pico_geregistreerd
+            onboarding.registreer_pico(token, naam, gateway_id, sensoren)
+            pico_geregistreerd = True
+
+        ip = onboarding.onboard_pico(pico_ble_naam, ssid, wachtwoord, broker=dmz_broker, log=pico_log, bij_sensoren=registreer)
         win.after(0, stap_zet, 1, "ok")
         win.after(0, pico_klaar, ip)
     except Exception as e: #zelfde als bij de hub, alles vangen

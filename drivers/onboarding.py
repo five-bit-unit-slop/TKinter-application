@@ -26,12 +26,20 @@ DMZ_BLE_NAAM = "DMZ_setup_ble"
 MQTT_PORT = 1883
 NETWERK_TIMEOUT = 3
 
-# de pico firmware stuurt pir, ldr en button, dus die zetten we vast
-SENSOREN = (
-    {"sensor": "pir", "type": "motion", "unit": "bool"},
-    {"sensor": "ldr", "type": "light", "unit": "raw"},
-    {"sensor": "button", "type": "button", "unit": "bool"},
-)
+# per sensor wat er op MITM moet staan, de pico vertelt zelf welke er gekozen zijn
+SENSOREN = {
+    "pir": {"sensor": "pir", "type": "motion", "unit": "bool"},
+    "ldr": {"sensor": "ldr", "type": "light", "unit": "raw"},
+    "button": {"sensor": "button", "type": "button", "unit": "bool"},
+}
+
+
+def _sensorlijst(sensoren=None): # namen uit de pico, onbekende eruit, leeg = alles
+    if not sensoren:
+        return list(SENSOREN)
+
+    gekozen = [naam for naam in sensoren if naam in SENSOREN]
+    return gekozen or list(SENSOREN)
 
 
 def _is_text(value, max_length):
@@ -69,18 +77,54 @@ def _lees_tcp_regel(conn, timeout):
     return data.split(b"\n", 1)[0].decode("utf-8", "replace").strip()
 
 
-def provision_pico(token, apparaat, gateway_id=""):
+def provision_pico(token, apparaat, gateway_id="", sensoren=None):
     # provision-device maakt ook bij een bestaande naam een nieuw device, een keer klikken is genoeg
     if not isinstance(apparaat, str) or not _is_text(apparaat, 128):
         raise ValueError("Vul een geldige apparaatnaam in (max 128 tekens).")
     if gateway_id and (not isinstance(gateway_id, str) or not gateway_id.strip()):
         raise ValueError("Ongeldige gateway id.")
 
-    sensors = {str(index): dict(sensor) for index, sensor in enumerate(SENSOREN, 1)}
+    gekozen = _sensorlijst(sensoren)
+    sensors = {str(index): dict(SENSOREN[naam]) for index, naam in enumerate(gekozen, 1)}
     return mitm.provision_device(token, apparaat.strip(), sensors, gateway_id=gateway_id.strip() if gateway_id else "")
 
 
-def maak_dmz_config(hub_token, apparaat, mqtt_host="localhost", mqtt_username="", mqtt_password=""):
+def registreer_pico(token, apparaat, gateway_id, sensoren=None): # nieuwe pico aanmaken of bestaande op de gekozen sensoren zetten
+    if not isinstance(token, str) or not token:
+        raise ValueError("Het token ontbreekt.")
+    if not isinstance(apparaat, str) or not _is_text(apparaat, 128):
+        raise ValueError("Vul een geldige apparaatnaam in (max 128 tekens).")
+    if not isinstance(gateway_id, str) or not gateway_id.strip():
+        raise ValueError("Gateway ID ontbreekt.")
+
+    gekozen = _sensorlijst(sensoren)
+    sensors = {str(index): dict(SENSOREN[naam]) for index, naam in enumerate(gekozen, 1)}
+    data = mitm.get_inventory(token)
+    bestaand = None
+
+    for gateway in data.get("gateways", []):
+        if gateway.get("gateway_id") != gateway_id.strip():
+            continue
+
+        for device in gateway.get("devices", []):
+            if device.get("name") == apparaat.strip():
+                bestaand = device
+                break
+
+        if bestaand is not None:
+            break
+
+    if bestaand is None:
+        return mitm.provision_device(token, apparaat.strip(), sensors, gateway_id=gateway_id.strip())
+
+    mitm.update_device(token, apparaat.strip(), sensors, gateway_id=gateway_id.strip())
+
+    for sensor in bestaand.get("sensors", []): # sensoren die niet meer op de pico zitten eruit
+        if sensor.get("name") not in gekozen:
+            mitm.delete_item(token, gateway_id.strip(), device_id=bestaand["id"], sensor_id=sensor["id"])
+
+
+def maak_dmz_config(hub_token, apparaat, mqtt_host="localhost", mqtt_username="", mqtt_password="", sensoren=None):
     if not isinstance(hub_token, str) or not HUB_TOKEN_FORMAT.fullmatch(hub_token):
         raise ValueError("Ongeldig hubtoken.")
     if not isinstance(apparaat, str) or not _is_text(apparaat, 128):
@@ -101,7 +145,7 @@ def maak_dmz_config(hub_token, apparaat, mqtt_host="localhost", mqtt_username=""
         "mqtt_password": mqtt_password,
         "topic": "pico/#",
         "apparaat": apparaat.strip(),
-        "sensoren": {sensor["sensor"]: sensor["unit"] for sensor in SENSOREN},
+        "sensoren": {naam: SENSOREN[naam]["unit"] for naam in _sensorlijst(sensoren)},
         "batch_seconden": 5,
         "stuur_alerts": True,
         "server_url": mitm.BASE_URL + "/api/sensor-data",
@@ -305,7 +349,7 @@ def _wacht_op_ble(conn, verwacht, log):
                 raise OSError(regel)
 
 
-def onboard_pico(pico_naam, ssid, wachtwoord, broker=None, log=print):
+def onboard_pico(pico_naam, ssid, wachtwoord, broker=None, log=print, bij_sensoren=None):
     try:
         from nus_client import connect
     except ImportError:
@@ -344,6 +388,21 @@ def onboard_pico(pico_naam, ssid, wachtwoord, broker=None, log=print):
         raise OSError("pico niet gevonden, staat ie in setup mode?") from None
 
     with verbinding as conn:
+        sensoren = list(SENSOREN) # oude pico kent de vraag niet, dan registreren we alles
+
+        try: # welke sensoren er bij het flashen gekozen zijn
+            conn.write("sensoren\n")
+            regel = _wacht_op_ble(conn, "ok,sensoren,", log)
+            gekozen = [naam for naam in regel.split(",", 2)[2].split(",") if naam in SENSOREN]
+
+            if gekozen:
+                sensoren = gekozen
+        except OSError as e:
+            log("[BT] sensoren vragen lukte niet: " + str(e))
+
+        if bij_sensoren is not None:
+            bij_sensoren(sensoren)
+
         if broker is not None:
             log("[BT] verbonden, dmz-gegevens sturen")
             conn.write("broker," + json.dumps(broker, separators=(",", ":")) + "\n")
